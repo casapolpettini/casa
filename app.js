@@ -183,8 +183,12 @@ function novita(d) {
   const tutte = [];
   Object.keys(TIPI).forEach(function (k) { (d[k] || []).forEach(function (x) { tutte.push({ k: k, x: x }); }); });
   tutte.sort(function (a, b) { return String(b.x.creato).localeCompare(String(a.x.creato)); });
+  const ultima = edizioni()[0];
+  if (ultima && meseDopo(ultima) === meseOra()) tutte.unshift({ k: 'edizione', x: { id: ultima, creato: meseOra() + '-01T08:00:00' } });
   if (!tutte.length) return '<p class="vuoto">Ancora niente. Aggiungi qualcosa con il +</p>';
   return tutte.slice(0, 4).map(function (v) {
+    if (v.k === 'edizione') return '<a class="voce" href="#rivista-' + v.x.id + '"><span class="t"><strong>È uscito il numero di ' + nomeMese(v.x.id, false) +
+      '</strong><em>La rivista di famiglia</em></span><span class="q">' + ic('book', 20) + '<span>' + quando(v.x.creato) + '</span></span></a>';
     const T = TIPI[v.k];
     return '<a class="voce" href="' + esc(typeof T.h === 'function' ? T.h(v.x) : T.h) + '"><span class="t"><strong>' + esc(T.t(v.x)) + '</strong><em>' +
       esc(T.s + nomeDi(v.x.autore)) + '</em></span><span class="q">' + ic(T.i, 20) + '<span>' + quando(v.x.creato) + '</span></span></a>';
@@ -235,7 +239,7 @@ function inViaggio(d) {
 function paginaHome() {
   const d = stato.dati;
   const corpo = !d ? '<p class="vuoto">Sto caricando…</p>' :
-    '<a class="cta" href="#rivista">Leggi l’ultima edizione</a>' +
+    '<a class="cta" href="#rivista">' + (edizioni().length ? 'Leggi l’ultima edizione' : 'La rivista di famiglia') + '</a>' +
     '<section><h2 class="etichetta">Novità</h2>' + novita(d) + '</section>' +
     '<section><h2 class="etichetta">Eventi di oggi</h2>' + eventiOggi(d) + '</section>' +
     '<section><h2 class="etichetta">In viaggio</h2>' + inViaggio(d) + '</section>';
@@ -243,9 +247,7 @@ function paginaHome() {
 }
 
 /* ---------- le altre pagine (per ora) ---------- */
-const PROSSIME = {
-  rivista: ['rivista', '']
-};
+const PROSSIME = {};
 function paginaProssima(id) {
   const p = PROSSIME[id];
   return testa(false) + banda(p[0], p[1]) +
@@ -390,7 +392,7 @@ function paginaAggiungi() {
     return href ? '<a class="carta" href="' + href + '">' + dentro + '</a>' : '<div class="carta presto" aria-disabled="true">' + dentro + '</div>';
   }
   return testa(false) + '<main class="blu"><h1>cosa aggiungi?</h1><div class="carte">' +
-    carta('book', 'Articolo', 'per la rivista del mese') + carta('photo', 'Foto', 'per l’album', '#nuove-foto') +
+    carta('book', 'Articolo', 'per la rivista del mese', '#nuovo-articolo') + carta('photo', 'Foto', 'per l’album', '#nuove-foto') +
     carta('mic', 'Messaggio', 'per la radio', '#nuovo-messaggio') + carta('cal', 'Evento', 'viaggi, appuntamenti', '#nuovo-evento') +
     carta('star', 'Consiglio', 'da leggere, da vedere', '#nuovo-consiglio') + carta('pot', 'Ricetta', 'di famiglia', '#nuova-ricetta') +
     '</div></main>' + menu('', false, true);
@@ -909,6 +911,159 @@ async function salvaMessaggio() {
   }
 }
 
+
+/* ---------- rivista ---------- */
+function meseOra() { return isoGiorno().slice(0, 7); }
+function nomeMese(numero, conAnno) {
+  const p = String(numero).split('-').map(Number);
+  return MESI[p[1] - 1] + (conAnno === false ? '' : ' ' + p[0]);
+}
+function meseDopo(numero) {
+  const p = String(numero).split('-').map(Number), d = new Date(p[0], p[1], 1);
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1);
+}
+function articoli() { return ((stato.dati && stato.dati.rivista) || []).map(function (a) { return Object.assign({}, a, { numero: String(a.numero).slice(0, 7) }); }); }
+function fotoDelMese(numero) {
+  return fotoAlbum().filter(function (x) { return x.in_rivista && x.giorno.slice(0, 7) === numero; }).reverse();
+}
+function edizioni() {
+  const ora = meseOra(), n = {};
+  articoli().forEach(function (a) { if (a.numero < ora) n[a.numero] = 1; });
+  fotoAlbum().forEach(function (x) { if (x.in_rivista && x.giorno.slice(0, 7) < ora) n[x.giorno.slice(0, 7)] = 1; });
+  return Object.keys(n).sort().reverse();
+}
+function fotoDi(a) { return String(a.foto || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean); }
+function estratto(t, n) { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n).replace(/\s\S*$/, '') + '…' : t; }
+function autoreArticolo(a) { return 'di ' + nomeDi(a.autore); }
+function pezzo(a, tipo) {
+  const f = fotoDi(a)[0];
+  const img = f && tipo !== 'blu' ? '<img loading="lazy" alt="" style="height:' + (tipo === 'grande' ? 210 : 120) + 'px" src="' + esc(urlFoto(f, tipo === 'grande' ? 1000 : 500)) + '">' : '';
+  const testo = !f || tipo === 'blu' ? '<p>' + esc(estratto(a.testo, tipo === 'blu' ? 140 : 90)) + '</p>' : '';
+  return '<a class="pezzo ' + tipo + '" href="#articolo-' + esc(a.id) + '">' + img + '<h3>' + esc(a.titolo) + '</h3>' + testo +
+    '<em>' + esc(autoreArticolo(a)) + (fotoDi(a).length > 1 ? ', con ' + fotoDi(a).length + ' foto' : '') + '</em></a>';
+}
+function impagina(lista) {
+  if (!lista.length) return '';
+  const ordinati = lista.slice().sort(function (x, y) { return fotoDi(y).length - fotoDi(x).length || String(x.creato).localeCompare(String(y.creato)); });
+  let h = pezzo(ordinati[0], 'grande'), resto = ordinati.slice(1), giro = 0;
+  while (resto.length) {
+    if (giro % 2 === 1 || resto.length === 1) {
+      const i = Math.max(0, resto.findIndex(function (a) { return !fotoDi(a).length; }));
+      h += resto.length === 1 && fotoDi(resto[0]).length ? '<div class="colonne" style="grid-template-columns:1fr">' + pezzo(resto[0], '') + '</div>' : pezzo(resto[i], 'blu');
+      resto.splice(resto.length === 1 ? 0 : i, 1);
+    } else {
+      h += '<div class="colonne">' + pezzo(resto[0], '') + '<i></i>' + pezzo(resto[1], '') + '</div>';
+      resto.splice(0, 2);
+    }
+    giro++;
+  }
+  return h;
+}
+function boxProssimo() {
+  const ora = meseOra();
+  return '<div class="prossimo"><span class="t"><strong>Il numero di ' + nomeMese(ora, false) + ' è in preparazione</strong><em>' +
+    (stato.dati && stato.dati.inPreparazione ? stato.dati.inPreparazione + (stato.dati.inPreparazione === 1 ? ' articolo, ' : ' articoli, ') : '') +
+    'esce il 1° ' + nomeMese(meseDopo(ora), false) + '</em></span><a href="#nuovo-articolo">Scrivi</a></div>';
+}
+function mieiInPreparazione() {
+  const ora = meseOra(), io = stato.io || {};
+  const miei = articoli().filter(function (a) { return a.numero >= ora && String(a.autore) === String(io.id); });
+  if (!miei.length) return '';
+  return '<section><h2 class="etichetta">I tuoi articoli per ' + nomeMese(ora, false) + '</h2>' + miei.map(function (a) {
+    return '<a class="voce" href="#articolo-' + esc(a.id) + '"><span class="t"><strong>' + esc(a.titolo) + '</strong><em>visibile solo a te fino al 1° ' +
+      nomeMese(meseDopo(ora), false) + '</em></span></a>';
+  }).join('') + '</section>';
+}
+function paginaRivista(numero) {
+  const tutte = edizioni();
+  if (!numero || tutte.indexOf(numero) < 0) numero = tutte[0];
+  if (!numero) {
+    return testa(false) + banda('rivista', 'di famiglia') + '<main>' +
+      '<h2 class="titolone" style="font-size:30px">Il primo numero esce il 1° ' + nomeMese(meseDopo(meseOra()), false) + '</h2>' +
+      '<p class="vuoto">Ogni mese raccogliamo qui gli articoli e le foto di tutti. Il numero esce il primo giorno del mese dopo: fino ad allora è una sorpresa.</p>' +
+      boxProssimo() + mieiInPreparazione() + '</main>' + menu('', false);
+  }
+  const i = tutte.indexOf(numero), qui = articoli().filter(function (a) { return a.numero === numero; }), foto = fotoDelMese(numero);
+  const titolo = nomeMese(numero);
+  return testa(false) + banda('rivista', qui.length + (qui.length === 1 ? ' articolo' : ' articoli')) + '<main>' +
+    '<div class="edizione">' + (tutte[i + 1] ? '<a class="ibtn" href="#rivista-' + tutte[i + 1] + '" aria-label="Numero precedente">' + ic('back', 24) + '</a>' : '<span class="ibtn"></span>') +
+    '<h2>' + titolo.charAt(0).toUpperCase() + titolo.slice(1) + '</h2>' +
+    (tutte[i - 1] ? '<a class="ibtn" href="#rivista-' + tutte[i - 1] + '" aria-label="Numero successivo">' + ic('next', 24) + '</a>' : '<span class="ibtn"></span>') + '</div>' +
+    impagina(qui) +
+    (foto.length ? '<section><h2 class="etichetta">Le foto del mese</h2><div class="griglia-foto">' + foto.map(function (x) {
+      return '<a href="#foto-' + esc(x.id) + '" aria-label="' + esc(x.didascalia || 'Foto') + '"><img loading="lazy" alt="" src="' + esc(urlFoto(x.file, 500)) + '"></a>';
+    }).join('') + '</div></section>' : '') +
+    boxProssimo() + mieiInPreparazione() + '</main>' + menu('', false);
+}
+function paragrafi(t) {
+  return String(t || '').split(/\n\s*\n/).map(function (p) { return p.trim(); }).filter(Boolean)
+    .map(function (p) { return '<p>' + esc(p).replace(/\n/g, '<br>') + '</p>'; }).join('');
+}
+function paginaArticolo(id) {
+  const a = articoli().find(function (x) { return String(x.id) === id; });
+  if (!a) return testa(false) + banda('rivista', '', '#rivista') + '<main><p class="vuoto">Non trovo questo articolo.</p></main>' + menu('', false);
+  const f = fotoDi(a), bozza = a.numero >= meseOra();
+  return testa(false) + banda('rivista', nomeMese(a.numero), bozza ? '#rivista' : '#rivista-' + a.numero) + '<main>' +
+    (bozza ? '<div class="nota">' + ic('book', 24) + '<span>Esce nel numero di ' + nomeMese(a.numero, false) + ', il 1° ' + nomeMese(meseDopo(a.numero), false) + '. Fino ad allora lo vedi solo tu.</span></div>' : '') +
+    '<h2 class="titolone">' + esc(a.titolo) + '</h2>' +
+    '<div class="riga">' + avatar(persona(a.autore), 32) + '<em style="flex:1;font:italic 400 14px var(--serif);color:var(--grafite)">' + esc(autoreArticolo(a)) + '</em>' +
+    (puoCambiare(a) ? matita('#modifica-articolo-' + a.id, a.titolo) : '') + '</div>' +
+    (f[0] ? '<img class="foto-grande" alt="" src="' + esc(urlFoto(f[0], 1400)) + '">' : '') +
+    '<div class="testo-articolo">' + paragrafi(a.testo) + '</div>' +
+    (f.length > 1 ? '<div class="griglia-foto" style="grid-template-columns:repeat(2,minmax(0,1fr))">' + f.slice(1).map(function (x) {
+      return '<span style="display:block;aspect-ratio:1;overflow:hidden"><img loading="lazy" alt="" style="width:100%;height:100%;object-fit:cover" src="' + esc(urlFoto(x, 700)) + '"></span>';
+    }).join('') + '</div>' : '') +
+    '</main>' + menu('', false);
+}
+function paginaNuovoArticolo() {
+  if (!stato.bozza || stato.bozza._f !== 'articolo') stato.bozza = { _f: 'articolo', titolo: '', testo: '', esistenti: [], file: [] };
+  const b = stato.bozza, numero = b.numero || meseOra();
+  const vecchie = b.esistenti.map(function (id) {
+    return '<span class="foto-togli"><img alt="" src="' + esc(urlFoto(id, 300)) + '"><button data-togli="' + esc(id) + '" aria-label="Togli questa foto">' + ic('x', 18, 2) + '</button></span>';
+  }).join('');
+  const nuove = b.file.map(function (f) { return '<span><img alt="" src="' + f.url + '"></span>'; }).join('');
+  return testa(false) + banda(b._id ? 'modifica articolo' : 'nuovo articolo', '', b._id ? '#articolo-' + b._id : '#aggiungi') + '<main>' +
+    campo('titolo', 'Titolo', 'text', b.titolo, 'Per esempio: Capodanno a Napoli') +
+    areaTesto('testo', 'Testo', b.testo, 'Racconta… Lascia una riga vuota per iniziare un nuovo paragrafo.', 260) +
+    (vecchie || nuove ? '<div class="anteprime">' + vecchie + nuove + '</div>' : '') +
+    '<label class="scegli" for="f-file">' + ic('plus', 22) + (vecchie || nuove ? 'Aggiungi altre foto' : 'Aggiungi foto (se vuoi)') + '</label>' +
+    '<input class="nascosto" id="f-file" type="file" accept="image/*" multiple>' +
+    '<div class="nota">' + ic('book', 24) + '<span>Uscirà nel numero di ' + nomeMese(numero, false) + ', il 1° ' + nomeMese(meseDopo(numero), false) + '.</span></div>' +
+    bottoneSalva('salva-articolo', b._id ? 'Salva le modifiche' : 'Aggiungi alla rivista') +
+    (b._id ? bottoneElimina('Rivista', b._id, '#rivista') : '') + '</main>' + menu('', false);
+}
+function paginaModificaArticolo(id) {
+  const a = articoli().find(function (x) { return String(x.id) === id; });
+  if (!a) return testa(false) + banda('modifica articolo', '', '#rivista') + '<main><p class="vuoto">Non trovo questo articolo.</p></main>' + menu('', false);
+  if (!puoCambiare(a)) return nonTuo('modifica articolo', '#articolo-' + id);
+  if (!stato.bozza || stato.bozza._id !== String(id))
+    stato.bozza = { _f: 'articolo', _id: String(id), numero: a.numero, titolo: String(a.titolo || ''), testo: String(a.testo || ''), esistenti: fotoDi(a), file: [] };
+  return paginaNuovoArticolo();
+}
+async function salvaArticolo() {
+  const b = stato.bozza;
+  stato.erroreForm = !b.titolo.trim() ? 'Scrivi un titolo.' : !b.testo.trim() ? 'Scrivi il testo dell’articolo.' : '';
+  if (stato.erroreForm) { disegna(); return; }
+  stato.salvo = true; disegna();
+  try {
+    for (let i = 0; i < b.file.length; i++) {
+      if (b.file[i].id) continue;
+      avviso('Carico la foto ' + (i + 1) + ' di ' + b.file.length + '…');
+      const up = await chiama('carica', { cartella: 'foto', tipo: 'image/jpeg', base64: await riduciFoto(b.file[i].f) });
+      if (!up.ok) throw erroreDelPortiere(up.errore);
+      b.file[i].id = up.file;
+    }
+  } catch (e) {
+    stato.salvo = false;
+    if (e.message !== 'accesso') { stato.erroreForm = 'Non sono riuscito a caricare le foto. Tocca di nuovo: riprendo da dove mi sono fermato.'; disegna(); }
+    return;
+  }
+  stato.salvo = false;
+  const dati = { titolo: b.titolo.trim(), testo: b.testo.trim(), foto: b.esistenti.concat(b.file.map(function (f) { return f.id; })).join(',') };
+  if (!b._id) dati.numero = meseOra();
+  salvaCome('Rivista', dati, function (r) { return '#articolo-' + r.id; }, 'Articolo aggiunto alla rivista');
+}
+
 /* ---------- dove siamo ---------- */
 let mappa = null;
 function doveOggi() {
@@ -999,6 +1154,11 @@ function disegna() {
   else if (/^idee-/.test(id) && CAT_IDEE[id.slice(5)]) { stato.ultimaCat = id.slice(5); app.innerHTML = paginaIdee(id.slice(5)); }
   else if (id === 'ricette') app.innerHTML = paginaRicette();
   else if (id === 'album') app.innerHTML = paginaAlbum();
+  else if (id === 'rivista') app.innerHTML = paginaRivista('');
+  else if (/^rivista-\d{4}-\d{2}$/.test(id)) app.innerHTML = paginaRivista(id.slice(8));
+  else if (/^articolo-/.test(id)) app.innerHTML = paginaArticolo(id.slice(9));
+  else if (id === 'nuovo-articolo') app.innerHTML = paginaNuovoArticolo();
+  else if (/^modifica-articolo-/.test(id)) app.innerHTML = paginaModificaArticolo(id.slice(18));
   else if (/^foto-/.test(id)) app.innerHTML = paginaFoto(id.slice(5));
   else if (id === 'nuove-foto') app.innerHTML = paginaNuoveFoto();
   else if (id === 'radio') app.innerHTML = paginaRadio();
@@ -1022,7 +1182,7 @@ window.addEventListener('hashchange', function () {
   fermaAudio(); disegna(); window.scrollTo(0, 0);
 });
 document.addEventListener('click', function (e) {
-  const b = e.target.closest('[data-k],[data-azione],[data-mese],[data-giorno],[data-tipo],[data-chi],[data-campo],[data-suona],[data-elimina]');
+  const b = e.target.closest('[data-k],[data-azione],[data-mese],[data-giorno],[data-tipo],[data-chi],[data-campo],[data-suona],[data-elimina],[data-togli]');
   if (!b) return;
   const d = b.dataset;
   if (d.k) premi(d.k);
@@ -1032,6 +1192,8 @@ document.addEventListener('click', function (e) {
   else if (d.azione === 'salva-ricetta') { if (!stato.salvo) salvaRicetta(); }
   else if (d.campo) { stato.bozza[d.campo] = d.valore; disegna(); }
   else if (d.suona) { sblocca(); suona(d.suona); }
+  else if (d.togli) { stato.bozza.esistenti = stato.bozza.esistenti.filter(function (x) { return x !== d.togli; }); disegna(); }
+  else if (d.azione === 'salva-articolo') { if (!stato.salvo) salvaArticolo(); }
   else if (d.elimina) { if (!stato.salvo) elimina(d.elimina, d.id, d.poi); }
   else if (d.azione === 'salva-modfoto') { if (!stato.salvo) { const b = stato.bozza; salvaCome('Album', { didascalia: b.didascalia.trim(), data: b.data, in_rivista: b.rivista ? 'sì' : '' }, '#foto-' + b._id, ''); } }
   else if (d.azione === 'salva-modmsg') { if (!stato.salvo) salvaCome('Radio', { titolo: stato.bozza.titolo.trim() || 'Un messaggio' }, '#radio', ''); }

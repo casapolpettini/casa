@@ -221,6 +221,30 @@ a.secondario { display: flex; align-items: center; justify-content: center; text
 .secondario.rosso { border-color: #a3261b; color: #a3261b; }
 .matita { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: none; color: var(--blu); }
 
+/* rivista */
+.edizione { display: flex; align-items: center; justify-content: space-between; margin: -8px -12px 0; }
+.edizione h2 { margin: 0; color: var(--blu); font: 500 30px/1 'Bodoni Moda', Georgia, serif; }
+.edizione .ibtn { color: var(--blu); }
+.pezzo { display: flex; flex-direction: column; gap: 10px; color: var(--testo); text-decoration: none; }
+.pezzo img { display: block; width: 100%; object-fit: cover; background: var(--azzurro); }
+.pezzo h3 { margin: 0; font: 600 22px/1.12 'Bodoni Moda', Georgia, serif; }
+.pezzo.grande h3 { color: var(--blu); font-size: 34px; font-weight: 500; line-height: 1.05; }
+.pezzo p { margin: 0; font: 400 14px/1.55 var(--serif); }
+.pezzo em { color: var(--grafite); font: italic 400 13px var(--serif); }
+.colonne { display: grid; grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr); gap: 14px; padding-top: 18px; border-top: 1px solid var(--testo); }
+.colonne > i { background: #c9c8c2; }
+.pezzo.blu { padding: 22px 20px; background: var(--blu); color: #fff; }
+.pezzo.blu h3 { font-size: 28px; font-weight: 500; }
+.pezzo.blu em, .pezzo.blu p { color: #fff; }
+.prossimo { display: flex; align-items: center; gap: 14px; padding: 14px 15px; background: #e6eaf5; }
+.prossimo .t strong { font-size: 14px; }
+.prossimo .t em { font: 400 14px var(--sans); }
+.prossimo a { display: flex; align-items: center; min-height: 44px; padding: 0 18px; background: var(--blu); color: #fff; text-decoration: none; font: 400 15px var(--sans); }
+.testo-articolo p { margin: 0 0 1em; font: 400 16px/1.7 var(--serif); }
+.foto-togli { position: relative; }
+.foto-togli button { position: absolute; top: 4px; right: 4px; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px;
+  padding: 0; border: 0; border-radius: 50%; background: var(--grafite); color: #fff; }
+
 #avviso { position: fixed; left: 50%; bottom: calc(120px + var(--basso)); z-index: 9; transform: translateX(-50%);
   max-width: 90%; padding: 10px 16px; background: var(--grafite); color: #fff; font: 400 14px var(--sans);
   opacity: 0; pointer-events: none; transition: opacity .2s; }

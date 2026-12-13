@@ -7,6 +7,11 @@ const LOGO = "<svg class=\"logo\" viewBox=\"0 4 117 43\" fill=\"currentColor\" r
 const SILENZIO = 'data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
 const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
 const GIORNI = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
+const MESI_BREVI = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
+const LINGUA = 'it';
+const ETICHETTE = {};
+function ET(x) { return (x && Object.prototype.hasOwnProperty.call(ETICHETTE, x)) ? ETICHETTE[x] : x; }
+document.documentElement.lang = LINGUA;
 
 /* ---------- memoria del telefono ---------- */
 const mem = {
@@ -43,9 +48,9 @@ function quando(v) {
   if (!v) return '';
   const d = new Date(v);
   const giorni = Math.round((daIso(isoGiorno()) - daIso(isoGiorno(d))) / 864e5);
-  if (giorni <= 0) return 'oggi';
-  if (giorni === 1) return 'ieri';
-  return d.getDate() + ' ' + MESI[d.getMonth()].slice(0, 3);
+  if (giorni <= 0) return ET('oggi');
+  if (giorni === 1) return ET('ieri');
+  return d.getDate() + ' ' + MESI_BREVI[d.getMonth()];
 }
 function leggiCompleanno(v) {
   if (!v) return null;
@@ -83,7 +88,11 @@ async function chiama(azione, extra) {
 }
 async function carica() {
   const r = await chiama('tutto');
-  if (r.ok) { stato.dati = r; stato.io = r.io; mem.set('dati', r); mem.set('io', r.io); }
+  if (r.ok) {
+    stato.dati = r; stato.io = r.io; mem.set('dati', r); mem.set('io', r.io);
+    const l = String((r.io && r.io.lingua) || '');
+    if (/^(it|en|fr)$/.test(l) && l !== LINGUA && mem.get('lingua') !== l) { mem.set('lingua', l); location.reload(); }
+  }
   return r;
 }
 function esci(msg) {
@@ -110,13 +119,13 @@ function eroe() {
     '<span class="citta">BRU - NAP - LON - RC</span></div></div>';
 }
 function banda(titolo, sotto, indietro) {
-  return '<div class="banda">' + (indietro ? '<a class="ibtn" href="' + indietro + '" aria-label="Indietro">' + ic('back', 26) + '</a>' : '') + '<h1>' + esc(titolo) + '</h1>' + (sotto ? '<span>' + esc(sotto) + '</span>' : '') + '</div>';
+  return '<div class="banda">' + (indietro ? '<a class="ibtn" href="' + indietro + '" aria-label="Indietro">' + ic('back', 26) + '</a>' : '') + '<h1>' + esc(ET(titolo)) + '</h1>' + (sotto ? '<span>' + esc(ET(sotto)) + '</span>' : '') + '</div>';
 }
 function menu(attivo, casa, chiudi) {
   function voce(id, icona, nome) {
     const on = id === attivo;
     return '<a href="#' + id + '" class="' + (on ? 'attivo' : '') + '"' + (on ? ' aria-current="page"' : '') + '>' +
-      ic(icona, 25, on ? 1.7 : 1.4) + '<span>' + nome + '</span><span class="barra"></span></a>';
+      ic(icona, 25, on ? 1.7 : 1.4) + '<span>' + ET(nome) + '</span><span class="barra"></span></a>';
   }
   return '<div class="menu' + (casa ? ' casa' : '') + '">' + (casa ? '' : '<div class="striscia"></div>') +
     '<nav aria-label="Menu">' + voce('radio', 'mic', 'radio') + voce('agenda', 'cal', 'agenda') +
@@ -140,7 +149,7 @@ function paginaPin() {
   return '<div class="pin"><div class="su"></div>' + eroe() + '<div class="giu">' +
     '<h1>inserisci il tuo PIN</h1>' +
     '<div class="punti" role="img" aria-label="' + stato.pin.length + ' cifre su 6">' + punti + '</div>' +
-    '<p class="pin-msg" role="status">' + esc(stato.msg) + '</p>' +
+    '<p class="pin-msg" role="status">' + esc(ET(stato.msg)) + '</p>' +
     '<div class="tasti">' + tasti + '</div>' +
     '<p class="pin-nota">Te lo chiederemo solo la prima volta<br>su questo telefono</p></div></div>';
 }
@@ -185,6 +194,17 @@ function novita(d) {
   const tutte = [];
   Object.keys(TIPI).forEach(function (k) { (d[k] || []).forEach(function (x) { tutte.push({ k: k, x: x }); }); });
   tutte.sort(function (a, b) { return String(b.x.creato).localeCompare(String(a.x.creato)); });
+  // Tante foto caricate insieme dalla stessa persona = una riga sola.
+  const unite = [];
+  tutte.forEach(function (v) {
+    const g = unite[unite.length - 1];
+    if (g && v.k === 'album' && g.k === 'album' && String(g.x.autore) === String(v.x.autore) &&
+        Math.abs(new Date(g.ultimo) - new Date(v.x.creato)) <= 30 * 60000) {
+      g.n++; g.ultimo = v.x.creato;
+      if (String(v.x.didascalia || '') !== String(g.x.didascalia || '')) g.misto = true;
+    } else unite.push({ k: v.k, x: v.x, n: 1, ultimo: v.x.creato });
+  });
+  tutte.length = 0; Array.prototype.push.apply(tutte, unite);
   const ultima = edizioni()[0];
   if (ultima && meseDopo(ultima) === meseOra()) tutte.unshift({ k: 'edizione', x: { id: ultima, creato: meseOra() + '-01T08:00:00' } });
   if (!tutte.length) return '<p class="vuoto">Ancora niente. Aggiungi qualcosa con il +</p>';
@@ -192,6 +212,11 @@ function novita(d) {
     if (v.k === 'edizione') return '<a class="voce" href="#rivista-' + v.x.id + '"><span class="t"><strong>È uscito il numero di ' + nomeMese(v.x.id, false) +
       '</strong><em>La rivista di famiglia</em></span><span class="q">' + ic('book', 20) + '<span>' + quando(v.x.creato) + '</span></span></a>';
     const T = TIPI[v.k];
+    if (v.k === 'album' && v.n > 1) {
+      const titolo = !v.misto && v.x.didascalia ? v.x.didascalia + ' · ' + v.n + ' foto' : v.n + ' nuove foto';
+      return '<a class="voce" href="#album"><span class="t"><strong>' + esc(titolo) + '</strong><em>' +
+        esc(T.s + nomeDi(v.x.autore)) + '</em></span><span class="q">' + ic(T.i, 20) + '<span>' + quando(v.x.creato) + '</span></span></a>';
+    }
     return '<a class="voce" href="' + esc(typeof T.h === 'function' ? T.h(v.x) : T.h) + '"><span class="t"><strong>' + esc(T.t(v.x)) + '</strong><em>' +
       esc(T.s + nomeDi(v.x.autore)) + '</em></span><span class="q">' + ic(T.i, 20) + '<span>' + quando(v.x.creato) + '</span></span></a>';
   }).join('');
@@ -207,7 +232,7 @@ function eventiOggi(d) {
   (d.agenda || []).forEach(function (e) {
     if (e.tipo === 'viaggio') return;
     const dal = data10(e.dal), al = data10(e.al) || dal;
-    if (dal && dal <= oggi && oggi <= al) v.push({ i: 'cal', t: e.titolo, s: [e.tipo, e.dove].filter(Boolean).join(', ') });
+    if (dal && dal <= oggi && oggi <= al) v.push({ i: 'cal', t: e.titolo, s: [TIPO_EV[e.tipo] ? TIPO_EV[e.tipo].toLowerCase() : '', e.dove].filter(Boolean).join(', ') });
   });
   if (!v.length) return '<p class="vuoto">Nessun evento oggi</p>';
   return v.map(function (x) {
@@ -278,7 +303,7 @@ function paginaSpazio() {
   const io = stato.io || {}, testo = mem.get('testo') || 'medio';
   if (!stato.bozza || stato.bozza._f !== 'spazio') stato.bozza = { _f: 'spazio', citta: String(io.citta || '') };
   const segTesto = ['piccolo', 'medio', 'grande'].map(function (k, i) {
-    return '<button data-testo="' + k + '" aria-pressed="' + (testo === k) + '" aria-label="Testo ' + k + '" style="font:400 ' + [14, 18, 23][i] + 'px var(--serif)">A</button>';
+    return '<button data-testo="' + k + '" aria-pressed="' + (testo === k) + '" aria-label="Testo ' + ET(k) + '" style="font:400 ' + [14, 18, 23][i] + 'px var(--serif)">A</button>';
   }).join('');
   return testa(false) + banda('il tuo spazio') + '<main>' +
     '<div class="profilo"><label class="cambia" for="f-avatar">' + avatar(io, 84) + (stato.salvo ? 'carico…' : 'cambia foto') + '</label>' +
@@ -287,6 +312,10 @@ function paginaSpazio() {
     '<button class="secondario" data-azione="salva-citta">Salva</button></div>' +
     '<em style="margin-top:-10px;font:italic 400 13px/1.4 var(--serif);color:var(--grafite)">Quando non sei in viaggio, la mappa ti mostra qui.</em>' +
     '<div class="campo"><span class="dida">Grandezza del testo</span><div class="seg" role="group" aria-label="Grandezza del testo">' + segTesto + '</div></div>' +
+    '<div class="campo"><span class="dida">Lingua</span><div class="seg lingue" role="group" aria-label="Lingua">' +
+    [['it', 'Italiano'], ['en', 'English'], ['fr', 'Français']].map(function (l) {
+      return '<button data-lingua="' + l[0] + '" lang="' + l[0] + '" aria-pressed="' + (LINGUA === l[0]) + '">' + l[1] + '</button>';
+    }).join('') + '</div></div>' +
     (stato.erroreForm ? '<p class="errore" role="alert">' + esc(stato.erroreForm) + '</p>' : '') +
     sezioneNotifiche() +
     '<section><h2 class="etichetta">La famiglia</h2><a class="voce" href="#famiglia"><span class="t"><strong>Chi usa l’app</strong><em>' +
@@ -341,7 +370,7 @@ function bottoneElimina(scheda, id, poi) {
   return '<button class="secondario rosso" data-elimina="' + scheda + '" data-id="' + esc(id) + '" data-poi="' + esc(poi) + '">' +
     (stato.conferma === String(id) ? 'Tocca di nuovo per eliminare' : 'Elimina') + '</button>';
 }
-function erroreDaMostrare(e, generico) { return e && e.dalPortiere ? e.message : generico; }
+function erroreDaMostrare(e, generico) { return e && e.dalPortiere ? ET(e.message) : generico; }
 function erroreDelPortiere(msg) { const e = new Error(msg || 'errore'); e.dalPortiere = !!msg; return e; }
 async function elimina(scheda, id, poi) {
   if (stato.conferma !== id) { stato.conferma = id; disegna(); return; }
@@ -385,7 +414,7 @@ function compleanniNel(anno) {
     return { tipo: 'compleanno', da: g, a: g, titolo: 'Compleanno di ' + p.nome, sotto: c.a ? 'compie ' + (anno - c.a) + ' anni' : '' };
   }).filter(Boolean);
 }
-function breveData(iso) { const d = daIso(iso); return d.getDate() + ' ' + MESI[d.getMonth()].slice(0, 3); }
+function breveData(iso) { const d = daIso(iso); return d.getDate() + ' ' + MESI_BREVI[d.getMonth()]; }
 function periodo(e) {
   if (e.a === e.da) return '';
   const d1 = daIso(e.da), d2 = daIso(e.a);
@@ -400,7 +429,7 @@ function rigaEvento(e, giorno) {
   let sotto = e.sotto || '';
   if (e.tipo === 'viaggio') sotto = [e.chi.map(nomeDi).join(', '), periodo(e)].filter(Boolean).join(', ');
   else if (e.tipo !== 'compleanno') sotto = [e.ora ? 'ore ' + e.ora : '', e.dove, periodo(e)].filter(Boolean).join(', ');
-  return '<div class="ev"><span class="gn">' + d.getDate() + '<small>' + MESI[d.getMonth()].slice(0, 3) + '</small></span>' +
+  return '<div class="ev"><span class="gn">' + d.getDate() + '<small>' + MESI_BREVI[d.getMonth()] + '</small></span>' +
     '<span class="t"><strong>' + esc(e.titolo) + '</strong><em>' + esc(sotto || TIPO_EV[e.tipo] || 'Compleanno') + '</em></span>' +
     '<span class="segni" style="width:18px;justify-content:center">' + segno(e.tipo) + '</span>' +
     (e.id && puoCambiare(e) ? '<a class="matita" href="#modifica-evento-' + esc(e.id) + '" aria-label="Modifica ' + esc(e.titolo) + '">' + ic('edit', 20) + '</a>' : '') + '</div>';
@@ -571,8 +600,9 @@ function paginaIdee(cat) {
       (puoCambiare(x) ? matita('#modifica-consiglio-' + x.id, x.titolo) : '') +
       (link ? '<a class="ibtn" style="width:40px;height:40px;color:var(--blu)" href="' + esc(link) +
         '" target="_blank" rel="noopener" aria-label="Apri il link">' + ic('next', 20) + '</a>' : '') + '</span></span>' +
-      '<h3>' + esc(x.titolo) + '</h3>' + (x.di_chi ? '<span class="di">' + esc(x.di_chi) + '</span>' : '') +
-      '<p>' + esc(x.perche) + (x.perche ? ' ' : '') + '<em>' + esc(nomeDi(x.autore)) + '</em></p></article>';
+      '<h3>' + esc(tr('i' + x.id, 0, x.titolo)) + '</h3>' + (x.di_chi ? '<span class="di">' + esc(x.di_chi) + '</span>' : '') +
+      '<p>' + esc(tr('i' + x.id, 1, x.perche)) + (x.perche ? ' ' : '') + '<em>' + esc(nomeDi(x.autore)) + '</em></p>' +
+      bottoneTraduci('i' + x.id, [x.titolo, x.perche]) + '</article>';
   }).join('');
   return testa(false) + banda('idee', 'consigli di famiglia') + '<main>' + schede(cat) +
     (lista || '<p class="vuoto">Ancora nessun consiglio qui. Aggiungine uno con il +</p>') +
@@ -598,10 +628,11 @@ function paginaRicetta(id) {
   if (!x) return testa(false) + banda('ricette', '', '#ricette') + '<main><p class="vuoto">Non trovo questa ricetta.</p></main>' + menu('idee', false);
   const info = [['Per', x.persone ? x.persone + ' persone' : ''], ['Tempo', x.tempo], ['Portata', PORTATE[x.portata] ? PORTATE[x.portata].split(' ')[0] : '']]
     .filter(function (q) { return q[1]; }).map(function (q) { return '<span>' + q[0] + '<strong>' + esc(q[1]) + '</strong></span>'; }).join('');
-  const ingr = righeDi(x.ingredienti), passi = righeDi(x.preparazione);
+  const k = 'r' + x.id, ingr = righeDi(tr(k, 1, x.ingredienti)), passi = righeDi(tr(k, 2, x.preparazione));
   return testa(false) + banda('ricette', PORTATE[x.portata] ? PORTATE[x.portata].toLowerCase() : '', '#ricette') + '<main>' +
-    '<h2 class="titolone">' + esc(x.nome) + '</h2>' +
+    '<h2 class="titolone">' + esc(tr(k, 0, x.nome)) + '</h2>' +
     '<span class="riga">' + avatar(persona(x.autore), 32) + '<em style="font:italic 400 14px var(--serif);color:var(--grafite)">Ricetta di ' + esc(nomeDi(x.autore)) + '</em></span>' +
+    bottoneTraduci(k, [x.nome, x.ingredienti, x.preparazione]) +
     (info ? '<div class="info">' + info + '</div>' : '') +
     (ingr.length ? '<section><h2 class="etichetta">Ingredienti</h2><ul class="ingr">' + ingr.map(function (q) { return '<li>' + esc(q) + '</li>'; }).join('') + '</ul></section>' : '') +
     (passi.length ? '<section><h2 class="etichetta">Preparazione</h2><ol class="passi">' + passi.map(function (q, i) { return '<li><b>' + (i + 1) + '</b><span>' + esc(q) + '</span></li>'; }).join('') + '</ol></section>' : '') +
@@ -755,8 +786,8 @@ function paginaFoto(id) {
   const x = tutte[i], prima = tutte[i - 1], dopo = tutte[i + 1], d = daIso(x.giorno);
   return testa(false) + banda('album', d.getDate() + ' ' + MESI[d.getMonth()] + ' ' + d.getFullYear(), '#album') +
     '<main style="padding-top:0;gap:14px"><img class="foto-grande" style="margin:0 -24px;width:calc(100% + 48px);max-width:none" alt="' + esc(x.didascalia || 'Foto') + '" src="' + esc(urlFoto(x.file, 1600)) + '">' +
-    '<div class="riga">' + avatar(persona(x.autore), 40) + '<span class="t"><strong>' + esc(x.didascalia || 'Una foto') + '</strong><em>' + esc(nomeDi(x.autore)) + '</em></span>' +
-    (puoCambiare(x) ? matita('#modifica-foto-' + x.id, 'la foto') : '') + '</div>' +
+    '<div class="riga">' + avatar(persona(x.autore), 40) + '<span class="t"><strong>' + esc(x.didascalia ? tr('f' + x.id, 0, x.didascalia) : 'Una foto') + '</strong><em>' + esc(nomeDi(x.autore)) + '</em></span>' +
+    (puoCambiare(x) ? matita('#modifica-foto-' + x.id, 'la foto') : '') + '</div>' + bottoneTraduci('f' + x.id, [x.didascalia]) +
     '<div style="display:flex;justify-content:space-between;margin:0 -12px">' +
     (prima ? '<a class="ibtn" style="color:var(--blu)" href="#foto-' + esc(prima.id) + '" aria-label="Foto più recente">' + ic('back', 26) + '</a>' : '<span></span>') +
     (dopo ? '<a class="ibtn" style="color:var(--blu)" href="#foto-' + esc(dopo.id) + '" aria-label="Foto precedente">' + ic('next', 26) + '</a>' : '<span></span>') +
@@ -1073,11 +1104,11 @@ function paginaArticolo(id) {
   const f = fotoDi(a), bozza = a.numero >= meseOra();
   return testa(false) + banda('rivista', nomeMese(a.numero), bozza ? '#rivista' : '#rivista-' + a.numero) + '<main>' +
     (bozza ? '<div class="nota">' + ic('book', 24) + '<span>Esce nel numero di ' + nomeMese(a.numero, false) + ', il 1° ' + nomeMese(meseDopo(a.numero), false) + '. Fino ad allora lo vedi solo tu.</span></div>' : '') +
-    '<h2 class="titolone">' + esc(a.titolo) + '</h2>' +
+    '<h2 class="titolone">' + esc(tr('a' + a.id, 0, a.titolo)) + '</h2>' +
     '<div class="riga">' + avatar(persona(a.autore), 32) + '<em style="flex:1;font:italic 400 14px var(--serif);color:var(--grafite)">' + esc(autoreArticolo(a)) + '</em>' +
-    (puoCambiare(a) ? matita('#modifica-articolo-' + a.id, a.titolo) : '') + '</div>' +
+    (puoCambiare(a) ? matita('#modifica-articolo-' + a.id, a.titolo) : '') + '</div>' + bottoneTraduci('a' + a.id, [a.titolo, a.testo]) +
     (f[0] ? '<img class="foto-grande" alt="" src="' + esc(urlFoto(f[0], 1400)) + '">' : '') +
-    '<div class="testo-articolo">' + paragrafi(a.testo) + '</div>' +
+    '<div class="testo-articolo">' + paragrafi(tr('a' + a.id, 1, a.testo)) + '</div>' +
     (f.length > 1 ? '<div class="griglia-foto" style="grid-template-columns:repeat(2,minmax(0,1fr))">' + f.slice(1).map(function (x) {
       return '<span style="display:block;aspect-ratio:1;overflow:hidden"><img loading="lazy" alt="" style="width:100%;height:100%;object-fit:cover" src="' + esc(urlFoto(x, 700)) + '"></span>';
     }).join('') + '</div>' : '') +
@@ -1132,6 +1163,44 @@ async function salvaArticolo() {
   salvaCome('Rivista', dati, function (r) { return '#articolo-' + r.id; }, 'Articolo aggiunto alla rivista');
 }
 
+
+/* ---------- lingue e traduzioni ---------- */
+stato.trad = {}; stato.daTradurre = {};
+function tr(k, i, orig) { const t = stato.trad[k]; return t && t.on && t.testi ? t.testi[i] : orig; }
+function bottoneTraduci(k, testi) {
+  if (!testi.some(function (x) { return String(x || '').trim(); })) return '';
+  stato.daTradurre[k] = testi.map(function (x) { return String(x || ''); });
+  const t = stato.trad[k];
+  return '<button class="traduci" data-traduci="' + esc(k) + '">' + (t && t.caricando ? 'Traduco…' : t && t.on ? 'Mostra l’originale' : 'Traduci') + '</button>';
+}
+async function traduci(k) {
+  const t = stato.trad[k];
+  if (t && t.caricando) return;
+  if (t && t.testi) { t.on = !t.on; disegna(); return; }
+  stato.trad[k] = { caricando: true }; disegna();
+  try {
+    const r = await chiama('traduci', { testi: stato.daTradurre[k], lingua: LINGUA });
+    if (!r.ok) throw erroreDelPortiere(r.errore);
+    stato.trad[k] = { testi: r.testi, on: true };
+  } catch (e) {
+    delete stato.trad[k];
+    if (e.message !== 'accesso') avviso('Non sono riuscito a tradurre. Riprova.');
+  }
+  disegna();
+}
+async function cambiaLingua(l) {
+  if (l === LINGUA || stato.salvo) return;
+  stato.salvo = true; stato.erroreForm = ''; disegna();
+  try {
+    const r = await chiama('profilo', { lingua: l });
+    if (!r.ok) throw erroreDelPortiere(r.errore);
+    mem.set('lingua', l); mem.del('dati');
+    location.reload();
+  } catch (e) {
+    stato.salvo = false;
+    if (e.message !== 'accesso') { stato.erroreForm = erroreDaMostrare(e, 'Non sono riuscito a salvare. Controlla la connessione e riprova.'); disegna(); }
+  }
+}
 
 /* ---------- notifiche ---------- */
 const ONESIGNAL = { appId: '6cb96755-bb75-43cb-8cad-8c648100119a', safari_web_id: 'web.onesignal.auto.68a9d4a9-72e3-41ba-a788-4f8badeb71ae' };
@@ -1323,10 +1392,12 @@ window.addEventListener('hashchange', function () {
   fermaAudio(); disegna(); window.scrollTo(0, 0);
 });
 document.addEventListener('click', function (e) {
-  const b = e.target.closest('[data-k],[data-azione],[data-mese],[data-giorno],[data-tipo],[data-chi],[data-campo],[data-suona],[data-elimina],[data-togli],[data-testo]');
+  const b = e.target.closest('[data-k],[data-lingua],[data-traduci],[data-azione],[data-mese],[data-giorno],[data-tipo],[data-chi],[data-campo],[data-suona],[data-elimina],[data-togli],[data-testo]');
   if (!b) return;
   const d = b.dataset;
   if (d.k) premi(d.k);
+  else if (d.lingua) cambiaLingua(d.lingua);
+  else if (d.traduci) traduci(d.traduci);
   else if (d.azione === 'esci') { if (stato.esci) esci(); else { stato.esci = true; disegna(); } }
   else if (d.azione === 'salva-evento') { if (!stato.salvo) salvaEvento(); }
   else if (d.azione === 'salva-consiglio') { if (!stato.salvo) salvaConsiglio(); }

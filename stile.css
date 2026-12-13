@@ -253,6 +253,12 @@ a.secondario { display: flex; align-items: center; justify-content: center; text
 .salva-riga { display: flex; gap: 10px; align-items: flex-end; }
 .salva-riga .secondario { min-height: 48px; flex: none; }
 
+/* traduzioni e lingue */
+.traduci { align-self: flex-start; min-height: 44px; padding: 0; border: 0; background: none; color: var(--blu);
+  font: 400 14px var(--sans); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.idea .traduci { margin-top: 2px; }
+.seg.lingue button { font: 400 15px var(--sans); }
+
 /* notifiche */
 .interruttore { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 0; border-bottom: 1px solid var(--linea); }
 .interruttore .t strong { font-size: 15px; }

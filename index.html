@@ -25,6 +25,14 @@
 <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
 <script src="lib/leaflet.js"></script>
 <script src="config.js"></script>
-<script src="app.js"></script>
+<script>
+(function () {
+  var l = 'it';
+  try { l = JSON.parse(localStorage.getItem('casa_lingua')) || 'it'; } catch (e) {}
+  var s = document.createElement('script');
+  s.src = (l === 'en' || l === 'fr') ? 'app-' + l + '.js' : 'app.js';
+  document.body.appendChild(s);
+})();
+</script>
 </body>
 </html>

@@ -244,7 +244,7 @@ function paginaHome() {
 /* ---------- le altre pagine (per ora) ---------- */
 const PROSSIME = {
   radio: ['radio', 'messaggi vocali'], idee: ['idee', 'consigli di famiglia'],
-  mappa: ['dove siamo', ''], album: ['album', 'foto'], rivista: ['rivista', '']
+  album: ['album', 'foto'], rivista: ['rivista', '']
 };
 function paginaProssima(id) {
   const p = PROSSIME[id];
@@ -428,13 +428,91 @@ async function salvaEvento() {
   }
 }
 
+
+/* ---------- dove siamo ---------- */
+let mappa = null;
+function doveOggi() {
+  const oggi = isoGiorno();
+  const viaggi = eventiAgenda().filter(function (e) { return e.tipo === 'viaggio' && e.da <= oggi && oggi <= e.a; });
+  return persone().map(function (p) {
+    const v = viaggi.find(function (e) { return e.chi.indexOf(String(p.id)) >= 0; });
+    return v ? { p: p, citta: String(v.dove).trim(), viaggio: v, valigia: v.da === oggi || v.a === oggi }
+             : { p: p, citta: String(p.citta || '').trim() };
+  }).filter(function (x) { return x.citta; });
+}
+function luogo(citta) {
+  const l = ((stato.dati && stato.dati.luoghi) || []).find(function (x) { return String(x.citta).trim().toLowerCase() === citta.toLowerCase(); });
+  return l && l.lat !== '' ? { lat: Number(l.lat), lng: Number(l.lng) } : null;
+}
+function gruppiCitta() {
+  const g = {};
+  doveOggi().forEach(function (x) {
+    const k = x.citta.toLowerCase();
+    if (!g[k]) g[k] = Object.assign({ nome: x.citta, chi: [] }, luogo(x.citta) || {});
+    g[k].chi.push(x);
+  });
+  return Object.keys(g).map(function (k) { return g[k]; }).sort(function (a, b) { return b.chi.length - a.chi.length; });
+}
+function paginaMappa() {
+  const gruppi = gruppiCitta();
+  const lista = gruppi.map(function (g) {
+    const casa = g.chi.filter(function (x) { return !x.viaggio; }).map(function (x) { return x.p.nome; });
+    const via = g.chi.filter(function (x) { return x.viaggio; }).map(function (x) {
+      return x.p.nome + (x.viaggio.a === isoGiorno() ? ', torna oggi' : ', in viaggio fino a ' + giornoLungo(x.viaggio.a));
+    });
+    const righe = (casa.length ? [casa.join(', ')] : []).concat(via);
+    return '<div class="ev"><span class="t"><strong>' + esc(g.nome) + '</strong><em>' + righe.map(esc).join('<br>') +
+      (g.lat == null ? '<br>sto cercando la città sulla mappa…' : '') + '</em></span><span class="pila-l">' +
+      g.chi.slice(0, 5).map(function (x) { return avatar(x.p, 30, x.valigia); }).join('') + '</span></div>';
+  }).join('');
+  return testa(false) + banda('dove siamo', 'oggi') + '<div id="mappa" class="mappa" role="img" aria-label="Mappa con le città della famiglia"></div>' +
+    '<main>' + (lista || '<p class="vuoto">Aggiungi le persone e le loro città nella scheda Persone.</p>') + '</main>' + menu('mappa', false);
+}
+function avviaMappa() {
+  const el = document.getElementById('mappa');
+  if (!el || !window.L) return;
+  const gruppi = gruppiCitta().filter(function (g) { return g.lat != null && !isNaN(g.lat); });
+  mappa = L.map(el, { minZoom: 3, maxZoom: 15, zoomSnap: 0.5 });
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+    subdomains: 'abcd', maxZoom: 19, attribution: '&copy; OpenStreetMap &copy; CARTO'
+  }).addTo(mappa);
+  if (stato.vista) mappa.setView(stato.vista.c, stato.vista.z);
+  else if (gruppi.length) mappa.fitBounds(L.latLngBounds(gruppi.map(function (g) { return [g.lat, g.lng]; })), { paddingTopLeft: [70, 60], paddingBottomRight: [110, 30], maxZoom: 7 });
+  else mappa.setView([46, 9], 4);
+  const livello = L.layerGroup().addTo(mappa);
+  function segni() {
+    livello.clearLayers();
+    const grappoli = [];
+    gruppi.forEach(function (g) {
+      const pt = mappa.latLngToContainerPoint([g.lat, g.lng]);
+      const vicino = grappoli.find(function (c) { return c.pt.distanceTo(pt) < 30; });
+      if (vicino) vicino.membri.push(g); else grappoli.push({ pt: pt, membri: [g] });
+    });
+    grappoli.forEach(function (c) {
+      const affollato = grappoli.some(function (o) { return o !== c && o.pt.distanceTo(c.pt) < 110; });
+      const chi = [].concat.apply([], c.membri.map(function (m) { return m.chi; }));
+      const nome = c.membri[0].nome + (c.membri.length > 1 ? ' e dintorni' : '');
+      const html = '<span class="punto"></span><span class="pila">' +
+        chi.slice(0, 3).map(function (x) { return avatar(x.p, 30, x.valigia); }).join('') +
+        (chi.length > 3 ? '<span class="av" style="width:30px;height:30px;font-size:12px">+' + (chi.length - 3) + '</span>' : '') +
+        '</span>' + (affollato ? '' : '<span class="nomec">' + esc(nome) + '</span>');
+      L.marker([c.membri[0].lat, c.membri[0].lng], { icon: L.divIcon({ className: 'segno', html: html, iconSize: [0, 0] }), keyboard: false, interactive: false }).addTo(livello);
+    });
+  }
+  segni();
+  mappa.on('zoomend', segni);
+  mappa.on('moveend', function () { stato.vista = { c: mappa.getCenter(), z: mappa.getZoom() }; });
+}
+
 /* ---------- disegnare e navigare ---------- */
 function disegna() {
   const app = document.getElementById('app');
+  if (mappa) { mappa.remove(); mappa = null; }
   if (!stato.token) { app.innerHTML = paginaPin(); return; }
   const id = (location.hash || '#home').slice(1);
   if (id === 'spazio') app.innerHTML = paginaSpazio();
   else if (id === 'agenda') app.innerHTML = paginaAgenda();
+  else if (id === 'mappa') { app.innerHTML = paginaMappa(); avviaMappa(); }
   else if (id === 'aggiungi') app.innerHTML = paginaAggiungi();
   else if (id === 'nuovo-evento') app.innerHTML = paginaNuovoEvento();
   else if (PROSSIME[id]) app.innerHTML = paginaProssima(id);

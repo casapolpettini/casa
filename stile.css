@@ -146,6 +146,21 @@ main.blu h1 { margin: 0; color: #fff; font: 200 37px/1 var(--sans); }
 .carta em { display: block; margin-top: 4px; color: var(--grafite); font: italic 400 13px var(--serif); }
 .carta.presto { opacity: .55; }
 
+/* mappa */
+.mappa { position: relative; z-index: 0; flex: none; height: 330px; background: #c3d0ec; }
+.mappa .leaflet-control-attribution { font: 400 10px var(--sans); }
+.mappa .leaflet-bar a { width: 40px; height: 40px; line-height: 40px; color: var(--grafite); font: 300 24px/40px var(--sans); }
+.segno .punto { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%;
+  border: 3px solid var(--blu); background: #fff; }
+.segno .pila { position: absolute; left: 11px; top: -15px; display: flex; }
+.segno .pila .av { margin-left: -5px; background: #fff; box-shadow: 0 0 0 2px var(--blu); }
+.segno .pila .av:first-child { margin-left: 0; }
+.segno .nomec { position: absolute; left: 0; top: -38px; transform: translateX(-50%); padding: 1px 5px 2px; white-space: nowrap; background: var(--carta);
+  color: var(--testo); font: 500 13px var(--sans); }
+.pila-l { display: flex; flex: none; }
+.pila-l .av { margin-left: -4px; box-shadow: 0 0 0 2px var(--carta); }
+.pila-l .av:first-child { margin-left: 0; }
+
 #avviso { position: fixed; left: 50%; bottom: calc(120px + var(--basso)); z-index: 9; transform: translateX(-50%);
   max-width: 90%; padding: 10px 16px; background: var(--grafite); color: #fff; font: 400 14px var(--sans);
   opacity: 0; pointer-events: none; transition: opacity .2s; }

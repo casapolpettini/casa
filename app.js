@@ -13,7 +13,8 @@ const mem = {
   set: function (k, v) { try { localStorage.setItem('casa_' + k, JSON.stringify(v)); } catch (e) {} },
   del: function (k) { try { localStorage.removeItem('casa_' + k); } catch (e) {} }
 };
-const stato = { token: mem.get('token'), io: mem.get('io'), dati: mem.get('dati'), pin: '', msg: '', occupato: false, esci: false };
+const stato = { token: mem.get('token'), io: mem.get('io'), dati: mem.get('dati'), pin: '', msg: '', occupato: false, esci: false,
+  mese: null, giorno: '', bozza: null, salvo: false, erroreForm: '' };
 
 /* ---------- piccoli aiutanti ---------- */
 function esc(s) {
@@ -35,6 +36,7 @@ function data10(v) {
   return s.length > 10 ? isoGiorno(new Date(s)) : s;
 }
 function daIso(s) { const p = s.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); }
+function pad(n) { return String(n).padStart(2, '0'); }
 function giornoLungo(s) { const d = daIso(s); return GIORNI[d.getDay()] + ' ' + d.getDate(); }
 function quando(v) {
   if (!v) return '';
@@ -108,7 +110,7 @@ function eroe() {
 function banda(titolo, sotto) {
   return '<div class="banda"><h1>' + esc(titolo) + '</h1>' + (sotto ? '<span>' + esc(sotto) + '</span>' : '') + '</div>';
 }
-function menu(attivo, casa) {
+function menu(attivo, casa, chiudi) {
   function voce(id, icona, nome) {
     const on = id === attivo;
     return '<a href="#' + id + '" class="' + (on ? 'attivo' : '') + '"' + (on ? ' aria-current="page"' : '') + '>' +
@@ -116,7 +118,8 @@ function menu(attivo, casa) {
   }
   return '<div class="menu' + (casa ? ' casa' : '') + '">' + (casa ? '' : '<div class="striscia"></div>') +
     '<nav aria-label="Menu">' + voce('radio', 'mic', 'radio') + voce('agenda', 'cal', 'agenda') +
-    '<a href="#aggiungi" class="piu" aria-label="Aggiungi">' + ic('plus', 30, 1.6) + '</a>' +
+    (chiudi ? '<a href="#home" class="piu" aria-label="Chiudi">' + ic('x', 30, 1.6) + '</a>'
+            : '<a href="#aggiungi" class="piu" aria-label="Aggiungi">' + ic('plus', 30, 1.6) + '</a>') +
     voce('idee', 'star', 'idee') + voce('mappa', 'pin', 'mappa') + '</nav></div>';
 }
 
@@ -240,8 +243,8 @@ function paginaHome() {
 
 /* ---------- le altre pagine (per ora) ---------- */
 const PROSSIME = {
-  radio: ['radio', 'messaggi vocali'], agenda: ['agenda', ''], idee: ['idee', 'consigli di famiglia'],
-  mappa: ['dove siamo', ''], aggiungi: ['cosa aggiungi?', ''], album: ['album', 'foto'], rivista: ['rivista', '']
+  radio: ['radio', 'messaggi vocali'], idee: ['idee', 'consigli di famiglia'],
+  mappa: ['dove siamo', ''], album: ['album', 'foto'], rivista: ['rivista', '']
 };
 function paginaProssima(id) {
   const p = PROSSIME[id];
@@ -257,23 +260,208 @@ function paginaSpazio() {
     '</main>' + menu('', false);
 }
 
+
+/* ---------- agenda ---------- */
+const TIPO_EV = { viaggio: 'Viaggio', appuntamento: 'Appuntamento', altro: 'Altro' };
+function eventiAgenda() {
+  return ((stato.dati && stato.dati.agenda) || []).map(function (e) {
+    const dal = data10(e.dal);
+    if (!dal) return null;
+    const al = data10(e.al) || dal;
+    const grezzo = String(e.dal);
+    const ora = grezzo.charAt(10) === 'T' && grezzo.slice(-1) !== 'Z' ? grezzo.slice(11, 16) : '';
+    const chi = String(e.chi || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+    const tipo = TIPO_EV[e.tipo] ? e.tipo : 'altro';
+    return { tipo: tipo, da: dal, a: al < dal ? dal : al, ora: ora, dove: e.dove || '', chi: chi,
+      titolo: e.titolo || (tipo === 'viaggio' ? 'Viaggio a ' + e.dove : 'Evento') };
+  }).filter(Boolean);
+}
+function compleanniNel(anno) {
+  return persone().map(function (p) {
+    const c = leggiCompleanno(p.compleanno);
+    if (!c) return null;
+    const g = anno + '-' + pad(c.m) + '-' + pad(c.g);
+    return { tipo: 'compleanno', da: g, a: g, titolo: 'Compleanno di ' + p.nome, sotto: c.a ? 'compie ' + (anno - c.a) + ' anni' : '' };
+  }).filter(Boolean);
+}
+function breveData(iso) { const d = daIso(iso); return d.getDate() + ' ' + MESI[d.getMonth()].slice(0, 3); }
+function periodo(e) {
+  if (e.a === e.da) return '';
+  const d1 = daIso(e.da), d2 = daIso(e.a);
+  return d1.getMonth() === d2.getMonth()
+    ? 'dal ' + d1.getDate() + ' al ' + d2.getDate() + ' ' + MESI[d2.getMonth()]
+    : 'dal ' + breveData(e.da) + ' al ' + breveData(e.a);
+}
+function segno(tipo) { return '<i class="' + (tipo === 'viaggio' ? 'via' : tipo === 'compleanno' ? 'com' : 'app') + '"></i>'; }
+function rigaEvento(e, giorno) {
+  const quale = giorno || (e.da < isoGiorno() ? isoGiorno() : e.da);
+  const d = daIso(quale);
+  let sotto = e.sotto || '';
+  if (e.tipo === 'viaggio') sotto = [e.chi.map(nomeDi).join(', '), periodo(e)].filter(Boolean).join(', ');
+  else if (e.tipo !== 'compleanno') sotto = [e.ora ? 'ore ' + e.ora : '', e.dove, periodo(e)].filter(Boolean).join(', ');
+  return '<div class="ev"><span class="gn">' + d.getDate() + '<small>' + MESI[d.getMonth()].slice(0, 3) + '</small></span>' +
+    '<span class="t"><strong>' + esc(e.titolo) + '</strong><em>' + esc(sotto || TIPO_EV[e.tipo] || 'Compleanno') + '</em></span>' +
+    '<span class="segni" style="width:18px;justify-content:center">' + segno(e.tipo) + '</span></div>';
+}
+function calendario(a, m, ev, comp) {
+  let h = ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'].map(function (x) { return '<span class="gs">' + x + '</span>'; }).join('');
+  const vuoti = (new Date(a, m, 1).getDay() + 6) % 7, giorni = new Date(a, m + 1, 0).getDate(), oggi = isoGiorno();
+  for (let i = 0; i < vuoti; i++) h += '<span></span>';
+  for (let g = 1; g <= giorni; g++) {
+    const iso = a + '-' + pad(m + 1) + '-' + pad(g);
+    const qui = ev.filter(function (e) { return e.da <= iso && iso <= e.a; });
+    const via = qui.some(function (e) { return e.tipo === 'viaggio'; });
+    const app = qui.some(function (e) { return e.tipo !== 'viaggio'; });
+    const com = comp.some(function (c) { return c.da === iso; });
+    const nota = (com ? ', compleanno' : '') + (via ? ', viaggio' : '') + (app ? ', appuntamento' : '');
+    h += '<button class="giorno' + (iso === oggi ? ' oggi' : '') + (iso === stato.giorno ? ' scelto' : '') + '" data-giorno="' + iso +
+      '" aria-label="' + g + ' ' + MESI[m] + nota + '"><span class="n' + (com ? ' com' : '') + '">' + g + '</span><span class="segni">' +
+      (via ? '<i class="via"></i>' : '') + (app ? '<i class="app"></i>' : '') + '</span></button>';
+  }
+  return '<div class="cal">' + h + '</div>';
+}
+function paginaAgenda() {
+  const adesso = new Date();
+  if (!stato.mese) stato.mese = { a: adesso.getFullYear(), m: adesso.getMonth() };
+  const a = stato.mese.a, m = stato.mese.m, ev = eventiAgenda(), oggi = isoGiorno();
+  let lista;
+  if (stato.giorno) {
+    const g = stato.giorno;
+    const qui = compleanniNel(+g.slice(0, 4)).filter(function (c) { return c.da === g; })
+      .concat(ev.filter(function (e) { return e.da <= g && g <= e.a; }));
+    const d = daIso(g);
+    lista = '<section><h2 class="etichetta">' + GIORNI[d.getDay()] + ' ' + d.getDate() + ' ' + MESI[d.getMonth()] + '</h2>' +
+      (qui.length ? qui.map(function (e) { return rigaEvento(e, g); }).join('') : '<p class="vuoto">Niente in programma</p>') + '</section>';
+  } else {
+    const limite = isoGiorno(new Date(adesso.getFullYear(), adesso.getMonth(), adesso.getDate() + 90));
+    const prossimi = ev.filter(function (e) { return e.a >= oggi; })
+      .concat(compleanniNel(adesso.getFullYear()), compleanniNel(adesso.getFullYear() + 1))
+      .filter(function (e) { return e.a >= oggi && (e.tipo !== 'compleanno' || e.da <= limite); })
+      .sort(function (x, y) { return (x.da < oggi ? oggi : x.da).localeCompare(y.da < oggi ? oggi : y.da); })
+      .slice(0, 6);
+    lista = '<section><h2 class="etichetta">Prossimi eventi</h2>' +
+      (prossimi.length ? prossimi.map(function (e) { return rigaEvento(e); }).join('') : '<p class="vuoto">Ancora niente in programma</p>') + '</section>';
+  }
+  return testa(false) + banda('agenda', 'oggi, ' + giornoLungo(oggi)) + '<main>' +
+    '<div class="mesi"><button class="ibtn" data-mese="-1" aria-label="Mese precedente">' + ic('back', 24) + '</button>' +
+    '<h2>' + MESI[m].charAt(0).toUpperCase() + MESI[m].slice(1) + ' ' + a + '</h2>' +
+    '<button class="ibtn" data-mese="1" aria-label="Mese successivo">' + ic('next', 24) + '</button></div>' +
+    calendario(a, m, ev, compleanniNel(a)) +
+    '<div class="legenda"><span><i class="app"></i>appuntamenti</span><span><i class="com"></i>compleanni</span><span><i class="via"></i>viaggi</span></div>' +
+    lista + '<a class="cta" href="#nuovo-evento">Aggiungi un evento</a></main>' + menu('agenda', false);
+}
+
+/* ---------- cosa aggiungi ---------- */
+function paginaAggiungi() {
+  function carta(icona, titolo, sotto, href) {
+    const dentro = ic(icona, 42, 1.1) + '<span><strong>' + titolo + '</strong><em>' + (href ? sotto : 'arriva presto') + '</em></span>';
+    return href ? '<a class="carta" href="' + href + '">' + dentro + '</a>' : '<div class="carta presto" aria-disabled="true">' + dentro + '</div>';
+  }
+  return testa(false) + '<main class="blu"><h1>cosa aggiungi?</h1><div class="carte">' +
+    carta('book', 'Articolo', 'per la rivista del mese') + carta('photo', 'Foto', 'per l’album') +
+    carta('mic', 'Messaggio', 'per la radio') + carta('cal', 'Evento', 'viaggi, appuntamenti', '#nuovo-evento') +
+    carta('star', 'Consiglio', 'da leggere, da vedere') + carta('pot', 'Ricetta', 'di famiglia') +
+    '</div></main>' + menu('', false, true);
+}
+
+/* ---------- nuovo evento ---------- */
+function nuovaBozza() {
+  return { tipo: 'viaggio', titolo: '', dove: '', dal: stato.giorno || isoGiorno(), al: '', ora: '', chi: stato.io ? [String(stato.io.id)] : [] };
+}
+function campo(nome, etichetta, tipo, valore, segnaposto) {
+  return '<div class="campo"><label for="f-' + nome + '">' + etichetta + '</label><input id="f-' + nome + '" name="' + nome +
+    '" type="' + tipo + '" value="' + esc(valore) + '"' + (segnaposto ? ' placeholder="' + esc(segnaposto) + '"' : '') + '></div>';
+}
+function paginaNuovoEvento() {
+  const b = stato.bozza || (stato.bozza = nuovaBozza());
+  const seg = Object.keys(TIPO_EV).map(function (k) {
+    return '<button data-tipo="' + k + '" aria-pressed="' + (b.tipo === k) + '">' + TIPO_EV[k].toLowerCase() + '</button>';
+  }).join('');
+  const scelte = persone().map(function (p) {
+    const on = b.chi.indexOf(String(p.id)) >= 0;
+    return '<button data-chi="' + esc(p.id) + '" aria-pressed="' + on + '">' + avatar(p, 42) + '<span>' + esc(String(p.nome).split(' ').pop()) + '</span></button>';
+  }).join('');
+  const viaggio = b.tipo === 'viaggio';
+  const date = b.tipo === 'appuntamento'
+    ? '<div class="due">' + campo('dal', 'Giorno', 'date', b.dal) + campo('ora', 'Ora (se c’è)', 'time', b.ora) + '</div>'
+    : '<div class="due">' + campo('dal', viaggio ? 'Partenza' : 'Dal', 'date', b.dal) + campo('al', viaggio ? 'Ritorno' : 'Al (se dura più giorni)', 'date', b.al) + '</div>';
+  return testa(false) + banda('nuovo evento') + '<main>' +
+    '<div class="seg" role="group" aria-label="Tipo di evento">' + seg + '</div>' +
+    (viaggio ? campo('dove', 'Dove si va', 'text', b.dove, 'Una città, per esempio Napoli') : '') +
+    campo('titolo', viaggio ? 'Titolo (se vuoi)' : 'Titolo', 'text', b.titolo, viaggio ? 'Per esempio: Natale a casa' : 'Per esempio: videochiamata di famiglia') +
+    (viaggio ? '' : campo('dove', 'Dove (se serve)', 'text', b.dove, '')) + date +
+    '<div class="campo"><span class="dida">' + (viaggio ? 'Chi parte' : 'Chi c’è (se vuoi)') + '</span><div class="scelte">' + scelte + '</div></div>' +
+    (viaggio ? '<div class="nota">' + ic('pin', 24) + '<span>Durante il viaggio la mappa mostra chi parte nella città del viaggio.</span></div>' : '') +
+    (stato.erroreForm ? '<p class="errore" role="alert">' + esc(stato.erroreForm) + '</p>' : '') +
+    '<button class="cta" data-azione="salva-evento"' + (stato.salvo ? ' disabled>Salvo…' : '>Aggiungi all’agenda') + '</button>' +
+    '</main>' + menu('agenda', false);
+}
+async function salvaEvento() {
+  const b = stato.bozza, viaggio = b.tipo === 'viaggio';
+  const dove = b.dove.trim(), titolo = b.titolo.trim();
+  let errore = '';
+  if (viaggio && !dove) errore = 'Scrivi dove si va.';
+  else if (!viaggio && !titolo) errore = 'Scrivi un titolo.';
+  else if (!b.dal) errore = 'Scegli il giorno.';
+  else if (b.tipo !== 'appuntamento' && b.al && b.al < b.dal) errore = 'La data di fine è prima di quella di inizio.';
+  else if (viaggio && !b.chi.length) errore = 'Scegli chi parte.';
+  stato.erroreForm = errore;
+  if (errore) { disegna(); return; }
+  const dati = {
+    tipo: b.tipo, titolo: titolo || 'Viaggio a ' + dove, dove: dove,
+    dal: b.tipo === 'appuntamento' && b.ora ? b.dal + 'T' + b.ora : b.dal,
+    al: b.tipo === 'appuntamento' ? '' : b.al, chi: b.chi.join(',')
+  };
+  stato.salvo = true; disegna();
+  try {
+    const r = await chiama('aggiungi', { scheda: 'Agenda', dati: dati });
+    if (!r.ok) throw new Error(r.errore || 'errore');
+    await carica();
+    const d = daIso(b.dal);
+    stato.bozza = null; stato.salvo = false; stato.giorno = ''; stato.mese = { a: d.getFullYear(), m: d.getMonth() };
+    location.hash = '#agenda';
+    disegna();
+    avviso('Aggiunto all’agenda');
+  } catch (e) {
+    stato.salvo = false;
+    if (e.message !== 'accesso') { stato.erroreForm = 'Non sono riuscito a salvare. Controlla la connessione e riprova.'; disegna(); }
+  }
+}
+
 /* ---------- disegnare e navigare ---------- */
 function disegna() {
   const app = document.getElementById('app');
   if (!stato.token) { app.innerHTML = paginaPin(); return; }
   const id = (location.hash || '#home').slice(1);
   if (id === 'spazio') app.innerHTML = paginaSpazio();
+  else if (id === 'agenda') app.innerHTML = paginaAgenda();
+  else if (id === 'aggiungi') app.innerHTML = paginaAggiungi();
+  else if (id === 'nuovo-evento') app.innerHTML = paginaNuovoEvento();
   else if (PROSSIME[id]) app.innerHTML = paginaProssima(id);
   else app.innerHTML = paginaHome();
 }
 window.addEventListener('hashchange', function () { stato.esci = false; disegna(); window.scrollTo(0, 0); });
 document.addEventListener('click', function (e) {
-  const b = e.target.closest('[data-k],[data-azione]');
+  const b = e.target.closest('[data-k],[data-azione],[data-mese],[data-giorno],[data-tipo],[data-chi]');
   if (!b) return;
-  if (b.dataset.k) premi(b.dataset.k);
-  else if (b.dataset.azione === 'esci') {
-    if (stato.esci) esci(); else { stato.esci = true; disegna(); }
+  const d = b.dataset;
+  if (d.k) premi(d.k);
+  else if (d.azione === 'esci') { if (stato.esci) esci(); else { stato.esci = true; disegna(); } }
+  else if (d.azione === 'salva-evento') { if (!stato.salvo) salvaEvento(); }
+  else if (d.mese) {
+    const n = new Date(stato.mese.a, stato.mese.m + Number(d.mese), 1);
+    stato.mese = { a: n.getFullYear(), m: n.getMonth() }; stato.giorno = ''; disegna();
   }
+  else if (d.giorno) { stato.giorno = stato.giorno === d.giorno ? '' : d.giorno; disegna(); }
+  else if (d.tipo) { stato.bozza.tipo = d.tipo; stato.erroreForm = ''; disegna(); }
+  else if (d.chi) {
+    const i = stato.bozza.chi.indexOf(d.chi);
+    if (i >= 0) stato.bozza.chi.splice(i, 1); else stato.bozza.chi.push(d.chi);
+    disegna();
+  }
+});
+document.addEventListener('input', function (e) {
+  if (stato.bozza && e.target.name) stato.bozza[e.target.name] = e.target.value;
 });
 document.addEventListener('keydown', function (e) {
   if (stato.token) return;
@@ -284,7 +472,7 @@ let ultimoCarico = 0;
 async function aggiorna() {
   if (!stato.token || Date.now() - ultimoCarico < 30000) return;
   ultimoCarico = Date.now();
-  try { await carica(); disegna(); }
+  try { await carica(); if (!/^#nuov/.test(location.hash)) disegna(); }
   catch (e) { if (e.message !== 'accesso') avviso('Non riesco a collegarmi: ti mostro l’ultima versione salvata.'); }
 }
 document.addEventListener('visibilitychange', function () { if (!document.hidden) aggiorna(); });

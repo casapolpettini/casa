@@ -89,6 +89,63 @@ section { display: flex; flex-direction: column; gap: 12px; }
 .tasti button:disabled { opacity: .5; }
 .pin-nota { margin: 0; text-align: center; font: italic 400 13px/1.55 var(--serif); }
 
+/* moduli */
+.campo { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
+.campo label, .dida { font: 400 14px var(--sans); color: var(--grafite); }
+.campo input { display: block; width: 100%; min-height: 48px; margin: 0; padding: 0 13px; border: 1px solid var(--grafite);
+  border-radius: 0; background: #fff; color: var(--testo); font: 400 16px var(--serif); -webkit-appearance: none; appearance: none; }
+.due { display: flex; gap: 12px; }
+.seg { display: flex; border: 1px solid var(--grafite); }
+.seg button { flex: 1; min-height: 44px; padding: 0 6px; border: 0; border-left: 1px solid var(--grafite); background: #fff;
+  color: var(--grafite); font: 400 14px var(--sans); }
+.seg button:first-child { border-left: 0; }
+.seg button[aria-pressed="true"] { background: var(--blu); color: #fff; }
+.scelte { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); row-gap: 12px; }
+.scelte button { min-height: 44px; padding: 0; border: 0; background: none; display: flex; flex-direction: column; align-items: center;
+  gap: 6px; color: var(--grafite); font: 400 12px var(--sans); }
+.scelte button[aria-pressed="true"] { color: var(--blu); font-weight: 600; }
+.scelte button[aria-pressed="true"] .av { background: var(--blu); color: #fff; }
+.nota { display: flex; align-items: center; gap: 11px; padding: 2px 0 2px 12px; border-left: 3px solid var(--blu); color: var(--blu); }
+.nota span { font: italic 400 13px/1.5 var(--serif); color: var(--grafite); }
+.errore { margin: 0; color: #a3261b; font: 400 14px/1.4 var(--sans); }
+.cta:disabled { opacity: .6; }
+
+/* agenda */
+.mesi { display: flex; align-items: center; justify-content: space-between; margin: 0 -10px -8px; }
+.mesi h2 { margin: 0; font: 400 19px var(--sans); color: var(--blu); }
+.mesi .ibtn { color: var(--blu); }
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.gs { padding-bottom: 4px; text-align: center; font: 400 13px var(--sans); color: var(--grigio); }
+.giorno { height: 46px; padding: 0; border: 0; background: none; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 4px; color: var(--testo); font: 400 15px var(--serif); }
+.giorno .n { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin: -6px 0; border-radius: 50%; }
+.giorno .n.com { border: 2px solid var(--blu); }
+.giorno.oggi { background: var(--blu); color: #fff; font-weight: 700; }
+.giorno.oggi .n.com { border-color: #fff; }
+.giorno.scelto:not(.oggi) { box-shadow: inset 0 0 0 2px var(--blu); }
+.segni { height: 6px; display: flex; align-items: center; gap: 3px; }
+.segni i, .legenda i { display: block; }
+.via { width: 16px; height: 3px; background: var(--blu); }
+.app { width: 6px; height: 6px; background: var(--grafite); }
+.com { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--blu); }
+.giorno.oggi .segni i { background: #fff; }
+.legenda { display: flex; justify-content: space-between; padding: 9px 0; border-top: 1px solid var(--linea);
+  border-bottom: 1px solid var(--linea); font: 400 13px var(--sans); color: var(--grafite); }
+.legenda span { display: flex; align-items: center; gap: 7px; }
+.ev { display: flex; align-items: center; gap: 14px; padding: 3px 0 3px 13px; border-left: 3px solid var(--blu); }
+.gn { width: 40px; display: flex; flex-direction: column; align-items: center; color: var(--blu); font: 200 30px/1 var(--sans); }
+.gn small { margin-top: 3px; color: var(--grigio); font: 400 12px var(--sans); }
+
+/* cosa aggiungi */
+main.blu { background: var(--blu); }
+main.blu h1 { margin: 0; color: #fff; font: 200 37px/1 var(--sans); }
+.carte { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.carta { display: flex; flex-direction: column; justify-content: space-between; gap: 12px; min-height: 150px; padding: 16px 15px 14px;
+  background: var(--carta); color: var(--blu); text-decoration: none; }
+.carta strong { display: block; font: 400 22px/1.1 var(--sans); }
+.carta em { display: block; margin-top: 4px; color: var(--grafite); font: italic 400 13px var(--serif); }
+.carta.presto { opacity: .55; }
+
 #avviso { position: fixed; left: 50%; bottom: calc(120px + var(--basso)); z-index: 9; transform: translateX(-50%);
   max-width: 90%; padding: 10px 16px; background: var(--grafite); color: #fff; font: 400 14px var(--sans);
   opacity: 0; pointer-events: none; transition: opacity .2s; }

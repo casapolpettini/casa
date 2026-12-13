@@ -262,6 +262,12 @@ a.secondario { display: flex; align-items: center; justify-content: center; text
 .interruttore input:checked { background: var(--blu); border-color: var(--blu); }
 .interruttore input:checked::after { left: 23px; background: #fff; }
 
+/* date su iPhone: allineate come gli altri campi */
+.campo input[type=date] { -webkit-appearance: none; appearance: none; display: flex; align-items: center; justify-content: flex-start;
+  text-align: left; line-height: 46px; height: 48px; }
+.campo input[type=date]::-webkit-date-and-time-value { text-align: left; margin: 0; }
+.campo input[type=date]::-webkit-datetime-edit { padding: 0; }
+
 #avviso { position: fixed; left: 50%; bottom: calc(120px + var(--basso)); z-index: 9; transform: translateX(-50%);
   max-width: 90%; padding: 10px 16px; background: var(--grafite); color: #fff; font: 400 14px var(--sans);
   opacity: 0; pointer-events: none; transition: opacity .2s; }

@@ -3,7 +3,7 @@ importScripts('https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js');
 
 // Tiene una copia dell'app sul telefono, così si apre anche con poca rete.
 // Prende sempre prima la versione più nuova da internet.
-const VERSIONE = 'casa-2';
+const VERSIONE = 'casa-3';
 const FILE = ['./', 'index.html', 'stile.css', 'app.js', 'config.js', 'manifest.json', 'icone/icona-192.png'];
 
 self.addEventListener('install', function (e) {
@@ -22,7 +22,7 @@ self.addEventListener('fetch', function (e) {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request).then(function (r) {
+    fetch(new Request(u.href, { cache: 'no-cache', credentials: 'same-origin' })).then(function (r) {
       const copia = r.clone();
       caches.open(VERSIONE).then(function (c) { c.put(e.request, copia); });
       return r;

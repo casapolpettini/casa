@@ -1162,7 +1162,8 @@ function avviaNotifiche() {
   window.OneSignalDeferred.push(async function (OneSignal) {
     try {
       await OneSignal.init({ appId: ONESIGNAL.appId, safari_web_id: ONESIGNAL.safari_web_id,
-        serviceWorkerPath: 'casa/sw.js', serviceWorkerParam: { scope: '/casa/' }, notifyButton: { enable: false } });
+        serviceWorkerPath: 'casa/sw.js', serviceWorkerParam: { scope: '/casa/' }, notifyButton: { enable: false },
+        welcomeNotification: { title: 'Casa Spadaro', message: 'Bene, da oggi riceverai le notifiche da Casa Spadaro!' } });
       await OneSignal.login(String(stato.io.id));
       os = OneSignal;
       OneSignal.User.PushSubscription.addEventListener('change', aggiornaStatoNotifiche);

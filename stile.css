@@ -146,9 +146,37 @@ main.blu h1 { margin: 0; color: #fff; font: 200 37px/1 var(--sans); }
 .carta em { display: block; margin-top: 4px; color: var(--grafite); font: italic 400 13px var(--serif); }
 .carta.presto { opacity: .55; }
 
+/* idee e ricette */
+.schede { display: flex; justify-content: space-between; margin-top: -6px; border-bottom: 1px solid var(--testo); }
+.schede a { display: flex; align-items: center; min-height: 46px; border-bottom: 3px solid transparent; color: var(--grafite);
+  text-decoration: none; font: 400 17px var(--sans); }
+.schede a.attivo { border-bottom-color: var(--blu); color: var(--blu); font-weight: 500; }
+.idea { display: flex; flex-direction: column; gap: 7px; padding: 0 0 16px; border-bottom: 1px solid #c9c8c2; }
+.idea .cat { display: flex; align-items: center; justify-content: space-between; color: var(--blu); font: 500 13px var(--sans); letter-spacing: .06em; }
+.idea h3 { margin: 0; font: 500 26px/1.1 'Bodoni Moda', Georgia, serif; }
+.idea .di { color: var(--grigio); font: 400 13px var(--sans); }
+.idea p { margin: 0; font: 400 15px/1.55 var(--serif); }
+.titolone { margin: 0; color: var(--blu); font: 500 36px/1.08 'Bodoni Moda', Georgia, serif; letter-spacing: -.01em; }
+.info { display: flex; }
+.info span { flex: 1; display: flex; flex-direction: column; gap: 4px; padding-left: 12px; border-left: 3px solid var(--blu);
+  color: var(--grigio); font: 400 13px var(--sans); }
+.info strong { color: var(--testo); font: 700 15px var(--serif); }
+.ingr { margin: -6px 0 0; padding: 0; list-style: none; }
+.ingr li { padding: 10px 0; border-bottom: 1px solid var(--linea); font: 400 16px/1.4 var(--serif); }
+.passi { display: flex; flex-direction: column; gap: 15px; margin: 0; padding: 0; list-style: none; }
+.passi li { display: flex; gap: 14px; font: 400 16px/1.6 var(--serif); }
+.passi b { width: 24px; flex: none; color: var(--blu); font: 200 32px/1 var(--sans); }
+.banda .ibtn { margin: 0 -6px 0 -14px; color: #fff; }
+.campo textarea { display: block; width: 100%; margin: 0; padding: 11px 13px; border: 1px solid var(--grafite); border-radius: 0;
+  background: #fff; color: var(--testo); font: 400 16px/1.5 var(--serif); resize: vertical; -webkit-appearance: none; appearance: none; }
+.griglia2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; padding: 1px; background: var(--grafite); }
+.griglia2 button { min-height: 44px; border: 0; background: #fff; color: var(--grafite); font: 400 14px var(--sans); }
+.griglia2 button[aria-pressed="true"] { background: var(--blu); color: #fff; }
+
 /* mappa */
 .mappa { position: relative; z-index: 0; flex: none; height: 330px; background: #c3d0ec; }
 .mappa .leaflet-control-attribution { font: 400 10px var(--sans); }
+.mappa .leaflet-tile-pane { filter: grayscale(.8) sepia(.12) brightness(1.04) contrast(.92); }
 .mappa .leaflet-bar a { width: 40px; height: 40px; line-height: 40px; color: var(--grafite); font: 300 24px/40px var(--sans); }
 .segno .punto { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%;
   border: 3px solid var(--blu); background: #fff; }

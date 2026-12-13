@@ -107,8 +107,8 @@ function eroe() {
   return '<div class="eroe"><div class="cartiglio"><h1 style="margin:0">' + LOGO + '</h1>' +
     '<span class="citta">BRU - NAP - LON - RC</span></div></div>';
 }
-function banda(titolo, sotto) {
-  return '<div class="banda"><h1>' + esc(titolo) + '</h1>' + (sotto ? '<span>' + esc(sotto) + '</span>' : '') + '</div>';
+function banda(titolo, sotto, indietro) {
+  return '<div class="banda">' + (indietro ? '<a class="ibtn" href="' + indietro + '" aria-label="Indietro">' + ic('back', 26) + '</a>' : '') + '<h1>' + esc(titolo) + '</h1>' + (sotto ? '<span>' + esc(sotto) + '</span>' : '') + '</div>';
 }
 function menu(attivo, casa, chiudi) {
   function voce(id, icona, nome) {
@@ -174,8 +174,8 @@ async function prova() {
 const TIPI = {
   album:   { i: 'photo', t: function (x) { return x.didascalia || 'Una nuova foto'; }, s: 'Foto di ', h: '#album' },
   radio:   { i: 'mic',   t: function (x) { return x.titolo || 'Un nuovo messaggio'; }, s: 'Messaggio di ', h: '#radio' },
-  ricette: { i: 'pot',   t: function (x) { return x.nome; }, s: 'Ricetta di ', h: '#idee' },
-  idee:    { i: 'star',  t: function (x) { return x.titolo; }, s: 'Consiglio di ', h: '#idee' },
+  ricette: { i: 'pot',   t: function (x) { return x.nome; }, s: 'Ricetta di ', h: function (x) { return '#ricetta-' + x.id; } },
+  idee:    { i: 'star',  t: function (x) { return x.titolo; }, s: 'Consiglio di ', h: function (x) { return '#idee-' + (CAT_IDEE[x.categoria] ? x.categoria : 'altro'); } },
   agenda:  { i: 'cal',   t: function (x) { return x.titolo; }, s: 'In agenda, da ', h: '#agenda' }
 };
 function novita(d) {
@@ -185,7 +185,7 @@ function novita(d) {
   if (!tutte.length) return '<p class="vuoto">Ancora niente. Aggiungi qualcosa con il +</p>';
   return tutte.slice(0, 4).map(function (v) {
     const T = TIPI[v.k];
-    return '<a class="voce" href="' + T.h + '"><span class="t"><strong>' + esc(T.t(v.x)) + '</strong><em>' +
+    return '<a class="voce" href="' + esc(typeof T.h === 'function' ? T.h(v.x) : T.h) + '"><span class="t"><strong>' + esc(T.t(v.x)) + '</strong><em>' +
       esc(T.s + nomeDi(v.x.autore)) + '</em></span><span class="q">' + ic(T.i, 20) + '<span>' + quando(v.x.creato) + '</span></span></a>';
   }).join('');
 }
@@ -243,7 +243,7 @@ function paginaHome() {
 
 /* ---------- le altre pagine (per ora) ---------- */
 const PROSSIME = {
-  radio: ['radio', 'messaggi vocali'], idee: ['idee', 'consigli di famiglia'],
+  radio: ['radio', 'messaggi vocali'],
   album: ['album', 'foto'], rivista: ['rivista', '']
 };
 function paginaProssima(id) {
@@ -360,20 +360,21 @@ function paginaAggiungi() {
   return testa(false) + '<main class="blu"><h1>cosa aggiungi?</h1><div class="carte">' +
     carta('book', 'Articolo', 'per la rivista del mese') + carta('photo', 'Foto', 'per l’album') +
     carta('mic', 'Messaggio', 'per la radio') + carta('cal', 'Evento', 'viaggi, appuntamenti', '#nuovo-evento') +
-    carta('star', 'Consiglio', 'da leggere, da vedere') + carta('pot', 'Ricetta', 'di famiglia') +
+    carta('star', 'Consiglio', 'da leggere, da vedere', '#nuovo-consiglio') + carta('pot', 'Ricetta', 'di famiglia', '#nuova-ricetta') +
     '</div></main>' + menu('', false, true);
 }
 
 /* ---------- nuovo evento ---------- */
 function nuovaBozza() {
-  return { tipo: 'viaggio', titolo: '', dove: '', dal: stato.giorno || isoGiorno(), al: '', ora: '', chi: stato.io ? [String(stato.io.id)] : [] };
+  return { _f: 'evento', tipo: 'viaggio', titolo: '', dove: '', dal: stato.giorno || isoGiorno(), al: '', ora: '', chi: stato.io ? [String(stato.io.id)] : [] };
 }
 function campo(nome, etichetta, tipo, valore, segnaposto) {
   return '<div class="campo"><label for="f-' + nome + '">' + etichetta + '</label><input id="f-' + nome + '" name="' + nome +
     '" type="' + tipo + '" value="' + esc(valore) + '"' + (segnaposto ? ' placeholder="' + esc(segnaposto) + '"' : '') + '></div>';
 }
 function paginaNuovoEvento() {
-  const b = stato.bozza || (stato.bozza = nuovaBozza());
+  if (!stato.bozza || stato.bozza._f !== 'evento') stato.bozza = nuovaBozza();
+  const b = stato.bozza;
   const seg = Object.keys(TIPO_EV).map(function (k) {
     return '<button data-tipo="' + k + '" aria-pressed="' + (b.tipo === k) + '">' + TIPO_EV[k].toLowerCase() + '</button>';
   }).join('');
@@ -429,6 +430,138 @@ async function salvaEvento() {
 }
 
 
+
+/* ---------- idee e ricette ---------- */
+const CAT_IDEE = { letture: 'Letture', vedere: 'Da vedere', altro: 'Altro' };
+const PORTATE = { antipasti: 'Antipasti e contorni', primi: 'Primi', secondi: 'Secondi', dolci: 'Dolci' };
+function linkSicuro(u) {
+  u = String(u || '').trim();
+  if (!u) return '';
+  if (/^www\./i.test(u)) u = 'https://' + u;
+  return /^https?:\/\//i.test(u) ? u : '';
+}
+function schede(attiva) {
+  return '<div class="schede">' + [['letture', 'Letture', '#idee-letture'], ['vedere', 'Da vedere', '#idee-vedere'],
+    ['ricette', 'Ricette', '#ricette'], ['altro', 'Altro', '#idee-altro']].map(function (x) {
+    return '<a href="' + x[2] + '" class="' + (x[0] === attiva ? 'attivo' : '') + '"' + (x[0] === attiva ? ' aria-current="page"' : '') + '>' + x[1] + '</a>';
+  }).join('') + '</div>';
+}
+function piuNuovi(a, b) { return String(b.creato).localeCompare(String(a.creato)); }
+function paginaIdee(cat) {
+  const tutte = ((stato.dati && stato.dati.idee) || []).filter(function (x) {
+    return (CAT_IDEE[x.categoria] ? x.categoria : 'altro') === cat;
+  }).sort(piuNuovi);
+  const lista = tutte.map(function (x) {
+    const link = linkSicuro(x.link);
+    return '<article class="idea"><span class="cat">' + CAT_IDEE[cat] +
+      (link ? '<a class="ibtn" style="width:40px;height:32px;margin:-6px -10px -6px 0;color:var(--blu)" href="' + esc(link) +
+        '" target="_blank" rel="noopener" aria-label="Apri il link">' + ic('next', 20) + '</a>' : '') + '</span>' +
+      '<h3>' + esc(x.titolo) + '</h3>' + (x.di_chi ? '<span class="di">' + esc(x.di_chi) + '</span>' : '') +
+      '<p>' + esc(x.perche) + (x.perche ? ' ' : '') + '<em>' + esc(nomeDi(x.autore)) + '</em></p></article>';
+  }).join('');
+  return testa(false) + banda('idee', 'consigli di famiglia') + '<main>' + schede(cat) +
+    (lista || '<p class="vuoto">Ancora nessun consiglio qui. Aggiungine uno con il +</p>') +
+    '<a class="cta" href="#nuovo-consiglio">Aggiungi un consiglio</a></main>' + menu('idee', false);
+}
+function paginaRicette() {
+  const tutte = ((stato.dati && stato.dati.ricette) || []).slice().sort(function (a, b) { return String(a.nome).localeCompare(String(b.nome), 'it'); });
+  const gruppi = Object.keys(PORTATE).concat(['']).map(function (k) {
+    const qui = tutte.filter(function (x) { return k ? x.portata === k : !PORTATE[x.portata]; });
+    if (!qui.length) return '';
+    return '<section><h2 class="etichetta">' + (k ? PORTATE[k] : 'Altre ricette') + '</h2>' + qui.map(function (x) {
+      return '<a class="voce" href="#ricetta-' + esc(x.id) + '"><span class="t"><strong>' + esc(x.nome) + '</strong><em>Ricetta di ' +
+        esc(nomeDi(x.autore)) + '</em></span><span class="q"><span>' + esc(x.tempo) + '</span></span></a>';
+    }).join('') + '</section>';
+  }).join('');
+  return testa(false) + banda('idee', 'ricette di famiglia') + '<main>' + schede('ricette') +
+    (gruppi || '<p class="vuoto">Ancora nessuna ricetta. Aggiungi la prima con il +</p>') +
+    '<a class="cta" href="#nuova-ricetta">Aggiungi una ricetta</a></main>' + menu('idee', false);
+}
+function righeDi(testo) { return String(testo || '').split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean); }
+function paginaRicetta(id) {
+  const x = ((stato.dati && stato.dati.ricette) || []).find(function (q) { return String(q.id) === id; });
+  if (!x) return testa(false) + banda('ricette', '', '#ricette') + '<main><p class="vuoto">Non trovo questa ricetta.</p></main>' + menu('idee', false);
+  const info = [['Per', x.persone ? x.persone + ' persone' : ''], ['Tempo', x.tempo], ['Portata', PORTATE[x.portata] ? PORTATE[x.portata].split(' ')[0] : '']]
+    .filter(function (q) { return q[1]; }).map(function (q) { return '<span>' + q[0] + '<strong>' + esc(q[1]) + '</strong></span>'; }).join('');
+  const ingr = righeDi(x.ingredienti), passi = righeDi(x.preparazione);
+  return testa(false) + banda('ricette', PORTATE[x.portata] ? PORTATE[x.portata].toLowerCase() : '', '#ricette') + '<main>' +
+    '<h2 class="titolone">' + esc(x.nome) + '</h2>' +
+    '<span class="riga">' + avatar(persona(x.autore), 32) + '<em style="font:italic 400 14px var(--serif);color:var(--grafite)">Ricetta di ' + esc(nomeDi(x.autore)) + '</em></span>' +
+    (info ? '<div class="info">' + info + '</div>' : '') +
+    (ingr.length ? '<section><h2 class="etichetta">Ingredienti</h2><ul class="ingr">' + ingr.map(function (q) { return '<li>' + esc(q) + '</li>'; }).join('') + '</ul></section>' : '') +
+    (passi.length ? '<section><h2 class="etichetta">Preparazione</h2><ol class="passi">' + passi.map(function (q, i) { return '<li><b>' + (i + 1) + '</b><span>' + esc(q) + '</span></li>'; }).join('') + '</ol></section>' : '') +
+    '</main>' + menu('idee', false);
+}
+function areaTesto(nome, etichetta, valore, segnaposto, alto) {
+  return '<div class="campo"><label for="f-' + nome + '">' + etichetta + '</label><textarea id="f-' + nome + '" name="' + nome +
+    '" style="height:' + alto + 'px" placeholder="' + esc(segnaposto || '') + '">' + esc(valore) + '</textarea></div>';
+}
+function bottoneSalva(azione, testo) {
+  return (stato.erroreForm ? '<p class="errore" role="alert">' + esc(stato.erroreForm) + '</p>' : '') +
+    '<button class="cta" data-azione="' + azione + '"' + (stato.salvo ? ' disabled>Salvo…' : '>' + testo) + '</button>';
+}
+function paginaNuovoConsiglio() {
+  if (!stato.bozza || stato.bozza._f !== 'consiglio') {
+    const da = (location.hash.match(/^#nuovo-consiglio/) && stato.ultimaCat) || 'letture';
+    stato.bozza = { _f: 'consiglio', categoria: da, titolo: '', di_chi: '', link: '', perche: '' };
+  }
+  const b = stato.bozza;
+  const seg = Object.keys(CAT_IDEE).map(function (k) {
+    return '<button data-campo="categoria" data-valore="' + k + '" aria-pressed="' + (b.categoria === k) + '">' + CAT_IDEE[k].toLowerCase() + '</button>';
+  }).join('');
+  return testa(false) + banda('nuovo consiglio', '', '#aggiungi') + '<main>' +
+    '<div class="campo"><span class="dida">Categoria</span><div class="seg" role="group" aria-label="Categoria">' + seg + '</div></div>' +
+    campo('titolo', 'Titolo', 'text', b.titolo, 'Per esempio: Lessico famigliare') +
+    campo('di_chi', 'Di chi è (se vuoi)', 'text', b.di_chi, 'Autore, regista, canale…') +
+    campo('link', 'Link (se c’è)', 'url', b.link, 'Incolla qui il link') +
+    areaTesto('perche', 'Perché ci piacerà', b.perche, 'Due righe per convincere gli altri', 100) +
+    bottoneSalva('salva-consiglio', 'Aggiungi alle idee') + '</main>' + menu('idee', false);
+}
+function paginaNuovaRicetta() {
+  if (!stato.bozza || stato.bozza._f !== 'ricetta') stato.bozza = { _f: 'ricetta', nome: '', portata: 'primi', persone: '', tempo: '', ingredienti: '', preparazione: '' };
+  const b = stato.bozza;
+  const port = Object.keys(PORTATE).map(function (k) {
+    return '<button data-campo="portata" data-valore="' + k + '" aria-pressed="' + (b.portata === k) + '">' + PORTATE[k].toLowerCase() + '</button>';
+  }).join('');
+  return testa(false) + banda('nuova ricetta', '', '#aggiungi') + '<main>' +
+    campo('nome', 'Nome della ricetta', 'text', b.nome, 'Per esempio: Pasta e patate') +
+    '<div class="campo"><span class="dida">Portata</span><div class="griglia2" role="group" aria-label="Portata">' + port + '</div></div>' +
+    '<div class="due">' + campo('persone', 'Per quante persone', 'text', b.persone, '4') + campo('tempo', 'Tempo', 'text', b.tempo, '45 min') + '</div>' +
+    areaTesto('ingredienti', 'Ingredienti, uno per riga', b.ingredienti, '500 g di patate\n300 g di pasta mista', 140) +
+    areaTesto('preparazione', 'Preparazione, un passaggio per riga', b.preparazione, 'Taglia le patate a cubetti.\nFalle cuocere piano con il soffritto.', 170) +
+    bottoneSalva('salva-ricetta', 'Aggiungi alle ricette') + '</main>' + menu('idee', false);
+}
+async function salvaCome(scheda, dati, poi, messaggio) {
+  stato.salvo = true; stato.erroreForm = ''; disegna();
+  try {
+    const r = await chiama('aggiungi', { scheda: scheda, dati: dati });
+    if (!r.ok) throw new Error(r.errore || 'errore');
+    await carica();
+    stato.bozza = null; stato.salvo = false;
+    location.hash = typeof poi === 'function' ? poi(r) : poi;
+    disegna();
+    avviso(messaggio);
+  } catch (e) {
+    stato.salvo = false;
+    if (e.message !== 'accesso') { stato.erroreForm = 'Non sono riuscito a salvare. Controlla la connessione e riprova.'; disegna(); }
+  }
+}
+function salvaConsiglio() {
+  const b = stato.bozza;
+  stato.erroreForm = !b.titolo.trim() ? 'Scrivi un titolo.' : (b.link.trim() && !linkSicuro(b.link)) ? 'Il link deve iniziare con https://' : '';
+  if (stato.erroreForm) { disegna(); return; }
+  salvaCome('Idee', { categoria: b.categoria, titolo: b.titolo.trim(), di_chi: b.di_chi.trim(), link: linkSicuro(b.link), perche: b.perche.trim() },
+    '#idee-' + b.categoria, 'Aggiunto alle idee');
+}
+function salvaRicetta() {
+  const b = stato.bozza;
+  stato.erroreForm = !b.nome.trim() ? 'Scrivi il nome della ricetta.' : '';
+  if (stato.erroreForm) { disegna(); return; }
+  salvaCome('Ricette', { nome: b.nome.trim(), portata: b.portata, persone: b.persone.trim(), tempo: b.tempo.trim(),
+    ingredienti: b.ingredienti.trim(), preparazione: b.preparazione.trim() },
+    function (r) { return '#ricetta-' + r.id; }, 'Ricetta aggiunta');
+}
+
 /* ---------- dove siamo ---------- */
 let mappa = null;
 function doveOggi() {
@@ -473,8 +606,8 @@ function avviaMappa() {
   if (!el || !window.L) return;
   const gruppi = gruppiCitta().filter(function (g) { return g.lat != null && !isNaN(g.lat); });
   mappa = L.map(el, { minZoom: 3, maxZoom: 15, zoomSnap: 0.5 });
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-    subdomains: 'abcd', maxZoom: 19, attribution: '&copy; OpenStreetMap &copy; CARTO'
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
   }).addTo(mappa);
   if (stato.vista) mappa.setView(stato.vista.c, stato.vista.z);
   else if (gruppi.length) mappa.fitBounds(L.latLngBounds(gruppi.map(function (g) { return [g.lat, g.lng]; })), { paddingTopLeft: [70, 60], paddingBottomRight: [110, 30], maxZoom: 7 });
@@ -515,17 +648,26 @@ function disegna() {
   else if (id === 'mappa') { app.innerHTML = paginaMappa(); avviaMappa(); }
   else if (id === 'aggiungi') app.innerHTML = paginaAggiungi();
   else if (id === 'nuovo-evento') app.innerHTML = paginaNuovoEvento();
+  else if (id === 'idee') app.innerHTML = paginaIdee(stato.ultimaCat || 'letture');
+  else if (/^idee-/.test(id) && CAT_IDEE[id.slice(5)]) { stato.ultimaCat = id.slice(5); app.innerHTML = paginaIdee(id.slice(5)); }
+  else if (id === 'ricette') app.innerHTML = paginaRicette();
+  else if (/^ricetta-/.test(id)) app.innerHTML = paginaRicetta(id.slice(8));
+  else if (id === 'nuovo-consiglio') app.innerHTML = paginaNuovoConsiglio();
+  else if (id === 'nuova-ricetta') app.innerHTML = paginaNuovaRicetta();
   else if (PROSSIME[id]) app.innerHTML = paginaProssima(id);
   else app.innerHTML = paginaHome();
 }
-window.addEventListener('hashchange', function () { stato.esci = false; disegna(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', function () { stato.esci = false; stato.erroreForm = ''; disegna(); window.scrollTo(0, 0); });
 document.addEventListener('click', function (e) {
-  const b = e.target.closest('[data-k],[data-azione],[data-mese],[data-giorno],[data-tipo],[data-chi]');
+  const b = e.target.closest('[data-k],[data-azione],[data-mese],[data-giorno],[data-tipo],[data-chi],[data-campo]');
   if (!b) return;
   const d = b.dataset;
   if (d.k) premi(d.k);
   else if (d.azione === 'esci') { if (stato.esci) esci(); else { stato.esci = true; disegna(); } }
   else if (d.azione === 'salva-evento') { if (!stato.salvo) salvaEvento(); }
+  else if (d.azione === 'salva-consiglio') { if (!stato.salvo) salvaConsiglio(); }
+  else if (d.azione === 'salva-ricetta') { if (!stato.salvo) salvaRicetta(); }
+  else if (d.campo) { stato.bozza[d.campo] = d.valore; disegna(); }
   else if (d.mese) {
     const n = new Date(stato.mese.a, stato.mese.m + Number(d.mese), 1);
     stato.mese = { a: n.getFullYear(), m: n.getMonth() }; stato.giorno = ''; disegna();

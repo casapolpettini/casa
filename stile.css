@@ -217,6 +217,10 @@ main.blu h1 { margin: 0; color: #fff; font: 200 37px/1 var(--sans); }
 .pila-l .av { margin-left: -4px; box-shadow: 0 0 0 2px var(--carta); }
 .pila-l .av:first-child { margin-left: 0; }
 
+a.secondario { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+.secondario.rosso { border-color: #a3261b; color: #a3261b; }
+.matita { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: none; color: var(--blu); }
+
 #avviso { position: fixed; left: 50%; bottom: calc(120px + var(--basso)); z-index: 9; transform: translateX(-50%);
   max-width: 90%; padding: 10px 16px; background: var(--grafite); color: #fff; font: 400 14px var(--sans);
   opacity: 0; pointer-events: none; transition: opacity .2s; }

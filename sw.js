@@ -1,6 +1,9 @@
+// Le notifiche (OneSignal) passano da qui.
+importScripts('https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js');
+
 // Tiene una copia dell'app sul telefono, così si apre anche con poca rete.
 // Prende sempre prima la versione più nuova da internet.
-const VERSIONE = 'casa-1';
+const VERSIONE = 'casa-2';
 const FILE = ['./', 'index.html', 'stile.css', 'app.js', 'config.js', 'manifest.json', 'icone/icona-192.png'];
 
 self.addEventListener('install', function (e) {

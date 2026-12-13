@@ -65,7 +65,7 @@ function avatar(p, s, viaggia) {
   p = p || {};
   const f = Math.max(12, Math.round(s * 0.36));
   return '<span class="av" style="width:' + s + 'px;height:' + s + 'px;font-size:' + f + 'px" aria-hidden="true">' +
-    esc(iniziali(p.nome)) + (viaggia ? '<span class="valigia">' + ic('case', 13, 2) + '</span>' : '') + '</span>';
+    (p.avatar ? '<img alt="" src="' + esc(urlFoto(p.avatar, Math.max(120, s * 3))) + '">' : esc(iniziali(p.nome))) + (viaggia ? '<span class="valigia">' + ic('case', 13, 2) + '</span>' : '') + '</span>';
 }
 function avviso(testo) {
   const a = document.getElementById('avviso');
@@ -253,13 +253,79 @@ function paginaProssima(id) {
   return testa(false) + banda(p[0], p[1]) +
     '<main><p class="vuoto">Questa parte arriva presto. Stiamo costruendo l’app un pezzo alla volta.</p></main>' + menu(id, false);
 }
+const ZOOM = { piccolo: 0.92, medio: 1, grande: 1.15 };
+function applicaTesto() {
+  const t = mem.get('testo') || 'medio';
+  document.documentElement.style.setProperty('--zoom', ZOOM[t] || 1);
+}
+function riduciQuadrato(file, lato) {
+  return new Promise(function (ok, no) {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = function () {
+      const m = Math.min(img.naturalWidth, img.naturalHeight), c = document.createElement('canvas');
+      c.width = c.height = lato;
+      c.getContext('2d').drawImage(img, (img.naturalWidth - m) / 2, (img.naturalHeight - m) / 2, m, m, 0, 0, lato, lato);
+      URL.revokeObjectURL(url);
+      ok(c.toDataURL('image/jpeg', 0.85).split(',')[1]);
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); no(new Error('foto')); };
+    img.src = url;
+  });
+}
 function paginaSpazio() {
-  const io = stato.io || {};
+  const io = stato.io || {}, testo = mem.get('testo') || 'medio';
+  if (!stato.bozza || stato.bozza._f !== 'spazio') stato.bozza = { _f: 'spazio', citta: String(io.citta || '') };
+  const segTesto = ['piccolo', 'medio', 'grande'].map(function (k, i) {
+    return '<button data-testo="' + k + '" aria-pressed="' + (testo === k) + '" aria-label="Testo ' + k + '" style="font:400 ' + [14, 18, 23][i] + 'px var(--serif)">A</button>';
+  }).join('');
   return testa(false) + banda('il tuo spazio') + '<main>' +
-    '<div class="io">' + avatar(io, 84) + '<span class="t"><strong>' + esc(io.nome) + '</strong><em>' + esc(io.citta) + '</em></span></div>' +
-    '<p class="vuoto">Avatar, grandezza del testo e notifiche arrivano presto.</p>' +
+    '<div class="profilo"><label class="cambia" for="f-avatar">' + avatar(io, 84) + (stato.salvo ? 'carico…' : 'cambia foto') + '</label>' +
+    '<input class="nascosto" id="f-avatar" type="file" accept="image/*"><h2>' + esc(io.nome) + '</h2></div>' +
+    '<div class="salva-riga">' + campo('citta', 'Dove vivi', 'text', stato.bozza.citta, 'Per esempio: Londra') +
+    '<button class="secondario" data-azione="salva-citta">Salva</button></div>' +
+    '<em style="margin-top:-10px;font:italic 400 13px/1.4 var(--serif);color:var(--grafite)">Quando non sei in viaggio, la mappa ti mostra qui.</em>' +
+    '<div class="campo"><span class="dida">Grandezza del testo</span><div class="seg" role="group" aria-label="Grandezza del testo">' + segTesto + '</div></div>' +
+    (stato.erroreForm ? '<p class="errore" role="alert">' + esc(stato.erroreForm) + '</p>' : '') +
+    '<section><h2 class="etichetta">Notifiche</h2><p class="vuoto">Arrivano presto: promemoria per la rivista, nuovi messaggi e compleanni.</p></section>' +
+    '<section><h2 class="etichetta">La famiglia</h2><a class="voce" href="#famiglia"><span class="t"><strong>Chi usa l’app</strong><em>' +
+    persone().length + ' persone</em></span><span class="q">' + ic('next', 20) + '</span></a></section>' +
     '<button class="secondario" data-azione="esci">' + (stato.esci ? 'Tocca di nuovo per uscire' : 'Esci da questo telefono') + '</button>' +
     '</main>' + menu('', false);
+}
+function paginaFamiglia() {
+  const io = stato.io || {};
+  const lista = persone().slice().sort(function (a, b) { return String(a.nome).localeCompare(String(b.nome), 'it'); }).map(function (p) {
+    const nota = p.ruolo === 'admin' ? 'gestisce l’app' : p.usa_app === 'genitori' ? 'con i genitori' : '';
+    return '<div class="ev">' + avatar(p, 40) + '<span class="t"><strong>' + esc(p.nome) + '</strong><em>' + esc(p.citta || '') + '</em></span>' +
+      '<span class="durata">' + esc(nota) + '</span></div>';
+  }).join('');
+  return testa(false) + banda('la famiglia', persone().length + ' persone', '#spazio') + '<main>' + lista +
+    (io.ruolo === 'admin' ? '<div class="nota">' + ic('book', 24) + '<span>Per aggiungere una persona o cambiare un PIN usa il menu <b>Casa Spadaro</b> nel foglio Google.</span></div>' : '') +
+    '</main>' + menu('', false);
+}
+async function salvaProfilo(dati, messaggio) {
+  stato.salvo = true; stato.erroreForm = ''; disegna();
+  try {
+    const r = await chiama('profilo', dati);
+    if (!r.ok) throw erroreDelPortiere(r.errore);
+    await carica();
+    stato.salvo = false; stato.bozza = null; disegna(); avviso(messaggio);
+  } catch (e) {
+    stato.salvo = false;
+    if (e.message !== 'accesso') { stato.erroreForm = erroreDaMostrare(e, 'Non sono riuscito a salvare. Controlla la connessione e riprova.'); disegna(); }
+  }
+}
+async function cambiaAvatar(file) {
+  stato.salvo = true; stato.erroreForm = ''; disegna();
+  try {
+    const up = await chiama('carica', { cartella: 'avatar', tipo: 'image/jpeg', base64: await riduciQuadrato(file, 400) });
+    if (!up.ok) throw erroreDelPortiere(up.errore);
+    stato.salvo = false;
+    await salvaProfilo({ avatar: up.file }, 'Foto aggiornata');
+  } catch (e) {
+    stato.salvo = false;
+    if (e.message !== 'accesso') { stato.erroreForm = erroreDaMostrare(e, 'Non sono riuscito a caricare la foto. Riprova.'); disegna(); }
+  }
 }
 
 
@@ -1146,6 +1212,7 @@ function disegna() {
   if (!stato.token) { app.innerHTML = paginaPin(); return; }
   const id = (location.hash || '#home').slice(1);
   if (id === 'spazio') app.innerHTML = paginaSpazio();
+  else if (id === 'famiglia') app.innerHTML = paginaFamiglia();
   else if (id === 'agenda') app.innerHTML = paginaAgenda();
   else if (id === 'mappa') { app.innerHTML = paginaMappa(); avviaMappa(); }
   else if (id === 'aggiungi') app.innerHTML = paginaAggiungi();
@@ -1182,7 +1249,7 @@ window.addEventListener('hashchange', function () {
   fermaAudio(); disegna(); window.scrollTo(0, 0);
 });
 document.addEventListener('click', function (e) {
-  const b = e.target.closest('[data-k],[data-azione],[data-mese],[data-giorno],[data-tipo],[data-chi],[data-campo],[data-suona],[data-elimina],[data-togli]');
+  const b = e.target.closest('[data-k],[data-azione],[data-mese],[data-giorno],[data-tipo],[data-chi],[data-campo],[data-suona],[data-elimina],[data-togli],[data-testo]');
   if (!b) return;
   const d = b.dataset;
   if (d.k) premi(d.k);
@@ -1192,6 +1259,8 @@ document.addEventListener('click', function (e) {
   else if (d.azione === 'salva-ricetta') { if (!stato.salvo) salvaRicetta(); }
   else if (d.campo) { stato.bozza[d.campo] = d.valore; disegna(); }
   else if (d.suona) { sblocca(); suona(d.suona); }
+  else if (d.testo) { mem.set('testo', d.testo); applicaTesto(); disegna(); }
+  else if (d.azione === 'salva-citta') { if (!stato.salvo) salvaProfilo({ citta: stato.bozza.citta }, 'Città aggiornata'); }
   else if (d.togli) { stato.bozza.esistenti = stato.bozza.esistenti.filter(function (x) { return x !== d.togli; }); disegna(); }
   else if (d.azione === 'salva-articolo') { if (!stato.salvo) salvaArticolo(); }
   else if (d.elimina) { if (!stato.salvo) elimina(d.elimina, d.id, d.poi); }
@@ -1219,6 +1288,7 @@ document.addEventListener('input', function (e) {
   if (stato.bozza && e.target.name) stato.bozza[e.target.name] = e.target.value;
 });
 document.addEventListener('change', function (e) {
+  if (e.target.id === 'f-avatar' && e.target.files && e.target.files[0]) { cambiaAvatar(e.target.files[0]); return; }
   if (e.target.id === 'f-file' && stato.bozza) {
     Array.prototype.forEach.call(e.target.files || [], function (f) {
       if (/^image\//.test(f.type) || /\.(heic|heif|jpe?g|png|webp)$/i.test(f.name)) stato.bozza.file.push({ f: f, url: URL.createObjectURL(f) });
@@ -1242,6 +1312,7 @@ async function aggiorna() {
 }
 document.addEventListener('visibilitychange', function () { if (!document.hidden) aggiorna(); });
 
+applicaTesto();
 disegna();
 aggiorna();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});

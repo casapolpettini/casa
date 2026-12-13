@@ -36,7 +36,7 @@ svg { display: block; flex: none; }
 .citta { font-size: 13px; letter-spacing: .16em; }
 
 /* pagine */
-main { flex: 1; display: flex; flex-direction: column; gap: 19px; padding: 18px 24px calc(150px + var(--basso)); }
+main { zoom: var(--zoom, 1); flex: 1; display: flex; flex-direction: column; gap: 19px; padding: 18px 24px calc(150px + var(--basso)); }
 .banda { display: flex; align-items: center; gap: 10px; min-height: 66px; padding: 0 24px 3px; background: var(--blu); color: #fff; }
 .banda h1 { flex: 1; margin: 0; font: 200 37px/1.05 var(--sans); }
 .banda span { padding-top: 8px; font: italic 400 14px var(--serif); }
@@ -244,6 +244,14 @@ a.secondario { display: flex; align-items: center; justify-content: center; text
 .foto-togli { position: relative; }
 .foto-togli button { position: absolute; top: 4px; right: 4px; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px;
   padding: 0; border: 0; border-radius: 50%; background: var(--grafite); color: #fff; }
+
+/* il tuo spazio */
+.av img { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.profilo { display: flex; align-items: center; gap: 18px; }
+.profilo .cambia { display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--blu); font: 400 13px var(--sans); cursor: pointer; }
+.profilo h2 { margin: 0; font: 500 30px/1.1 'Bodoni Moda', Georgia, serif; color: var(--blu); }
+.salva-riga { display: flex; gap: 10px; align-items: flex-end; }
+.salva-riga .secondario { min-height: 48px; flex: none; }
 
 #avviso { position: fixed; left: 50%; bottom: calc(120px + var(--basso)); z-index: 9; transform: translateX(-50%);
   max-width: 90%; padding: 10px 16px; background: var(--grafite); color: #fff; font: 400 14px var(--sans);

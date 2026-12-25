@@ -14,10 +14,14 @@ function ET(x) { return (x && Object.prototype.hasOwnProperty.call(ETICHETTE, x)
 document.documentElement.lang = LINGUA;
 
 /* ---------- memoria del telefono ---------- */
+// Versione di prova (config.js con prova: true): dati e notifiche separati da quella vera.
+const PROVA = !!(window.CASA && window.CASA.prova);
+const PREFISSO = PROVA ? 'casaprova_' : 'casa_';
+if (PROVA) document.body.classList.add('prova');
 const mem = {
-  get: function (k) { try { return JSON.parse(localStorage.getItem('casa_' + k)); } catch (e) { return null; } },
-  set: function (k, v) { try { localStorage.setItem('casa_' + k, JSON.stringify(v)); } catch (e) {} },
-  del: function (k) { try { localStorage.removeItem('casa_' + k); } catch (e) {} }
+  get: function (k) { try { return JSON.parse(localStorage.getItem(PREFISSO + k)); } catch (e) { return null; } },
+  set: function (k, v) { try { localStorage.setItem(PREFISSO + k, JSON.stringify(v)); } catch (e) {} },
+  del: function (k) { try { localStorage.removeItem(PREFISSO + k); } catch (e) {} }
 };
 const stato = { token: mem.get('token'), io: mem.get('io'), dati: mem.get('dati'), pin: '', msg: '', occupato: false, esci: false,
   mese: null, giorno: '', bozza: null, salvo: false, erroreForm: '' };
@@ -938,6 +942,44 @@ function paginaModificaMessaggio(id) {
 
 /* ---------- registrare ---------- */
 let registratore = null, flusso = null, pezzi = [], orologio = null;
+// Su Android registro il suono "grezzo" e lo salvo in WAV, che si sente su tutti i telefoni.
+let grezzo = null;
+function wavDa(campioni, hzOrig) {
+  const hz = 16000, passo = hzOrig / hz, n = Math.max(1, Math.floor(campioni.length / passo));
+  const dv = new DataView(new ArrayBuffer(44 + n * 2));
+  function testo(o, t) { for (let i = 0; i < t.length; i++) dv.setUint8(o + i, t.charCodeAt(i)); }
+  testo(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); testo(8, 'WAVE'); testo(12, 'fmt ');
+  dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, hz, true);
+  dv.setUint32(28, hz * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); testo(36, 'data'); dv.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) {
+    const a = Math.floor(i * passo), z = Math.max(a + 1, Math.floor((i + 1) * passo));
+    let somma = 0; for (let j = a; j < z && j < campioni.length; j++) somma += campioni[j];
+    const v = Math.max(-1, Math.min(1, somma / (z - a)));
+    dv.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7FFF, true);
+  }
+  return new Blob([dv.buffer], { type: 'audio/wav' });
+}
+function avviaGrezzo(b) {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  const ctx = new AC(), src = ctx.createMediaStreamSource(flusso), proc = ctx.createScriptProcessor(4096, 1, 1);
+  const blocchi = [];
+  proc.onaudioprocess = function (e) { blocchi.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+  src.connect(proc); proc.connect(ctx.destination);
+  function chiudi() { try { proc.disconnect(); src.disconnect(); } catch (e) {} }
+  grezzo = {
+    annulla: function () { chiudi(); try { ctx.close(); } catch (e) {} },
+    ferma: function () {
+      chiudi();
+      let tot = 0; blocchi.forEach(function (x) { tot += x.length; });
+      const tutto = new Float32Array(tot); let o = 0;
+      blocchi.forEach(function (x) { tutto.set(x, o); o += x.length; });
+      const hz = ctx.sampleRate; try { ctx.close(); } catch (e) {}
+      grezzo = null;
+      b.blob = wavDa(tutto, hz); b.durata = (Date.now() - b.inizio) / 1000; b.fase = 'fatto';
+      rilasciaMicrofono(); disegna();
+    }
+  };
+}
 function tipoAudio() {
   if (!window.MediaRecorder) return null;
   return ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(function (t) {
@@ -947,6 +989,7 @@ function tipoAudio() {
 function rilasciaMicrofono() {
   clearInterval(orologio);
   if (registratore && registratore.state !== 'inactive') { registratore.onstop = null; try { registratore.stop(); } catch (e) {} }
+  if (grezzo) { const g = grezzo; grezzo = null; g.annulla(); }
   if (flusso) flusso.getTracks().forEach(function (t) { t.stop(); });
   registratore = null; flusso = null;
 }
@@ -959,6 +1002,18 @@ async function iniziaRegistrazione() {
     stato.erroreForm = 'Per registrare, permetti all’app di usare il microfono (nelle impostazioni del telefono).'; disegna(); return;
   }
   pezzi = [];
+  if (!soloApple() && (window.AudioContext || window.webkitAudioContext)) {
+    try {
+      avviaGrezzo(b);
+      b.inizio = Date.now(); b.fase = 'registro'; stato.erroreForm = '';
+      orologio = setInterval(function () {
+        const sec = (Date.now() - b.inizio) / 1000, t = document.getElementById('cronometro');
+        if (t) t.textContent = mmss(sec);
+        if (sec >= 180 && grezzo) grezzo.ferma();
+      }, 250);
+      disegna(); return;
+    } catch (e) { grezzo = null; }
+  }
   registratore = tipo ? new MediaRecorder(flusso, { mimeType: tipo, audioBitsPerSecond: 64000 }) : new MediaRecorder(flusso);
   registratore.ondataavailable = function (e) { if (e.data && e.data.size) pezzi.push(e.data); };
   registratore.onstop = function () {
@@ -991,16 +1046,41 @@ function paginaNuovoMessaggio() {
     (b.fase === 'fatto' ? bottoneSalva('salva-messaggio', 'Pubblica in radio') : (stato.erroreForm ? '<p class="errore" role="alert">' + esc(stato.erroreForm) + '</p>' : '')) +
     '</main>' + menu('radio', false);
 }
+// Le registrazioni di Android (formato Opus) non si sentono su iPhone:
+// prima di pubblicarle le trasformo in WAV, che si sente su tutti i telefoni.
+function soloApple() { return /Apple/.test(navigator.vendor || ''); }
+async function audioPerTutti(blob) {
+  const tipo = String(blob.type || '');
+  if (/mp4a|aac|wav/i.test(tipo) || (soloApple() && !/opus|webm/i.test(tipo))) return blob;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AC();
+    const buf = await ctx.decodeAudioData(await blob.arrayBuffer());
+    try { ctx.close(); } catch (e) {}
+    const hz = 16000, n = Math.max(1, Math.ceil(buf.duration * hz));
+    const off = new OfflineAudioContext(1, n, hz);
+    const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start();
+    const pcm = (await off.startRendering()).getChannelData(0);
+    const dv = new DataView(new ArrayBuffer(44 + pcm.length * 2));
+    function testo(o, t) { for (let i = 0; i < t.length; i++) dv.setUint8(o + i, t.charCodeAt(i)); }
+    testo(0, 'RIFF'); dv.setUint32(4, 36 + pcm.length * 2, true); testo(8, 'WAVE'); testo(12, 'fmt ');
+    dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, hz, true);
+    dv.setUint32(28, hz * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); testo(36, 'data'); dv.setUint32(40, pcm.length * 2, true);
+    for (let i = 0; i < pcm.length; i++) { const v = Math.max(-1, Math.min(1, pcm[i])); dv.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7FFF, true); }
+    return new Blob([dv.buffer], { type: 'audio/wav' });
+  } catch (e) { return blob; }
+}
 async function salvaMessaggio() {
   const b = stato.bozza;
   if (!b.blob) return;
   stato.salvo = true; stato.erroreForm = ''; disegna();
   try {
-    const up = await chiama('carica', { cartella: 'audio', tipo: b.blob.type || 'audio/mp4', base64: await blobInBase64(b.blob) });
+    const audio = await audioPerTutti(b.blob);
+    const up = await chiama('carica', { cartella: 'audio', tipo: audio.type || 'audio/mp4', base64: await blobInBase64(audio) });
     if (!up.ok) throw new Error(up.errore || 'carica');
     const r = await chiama('aggiungi', { scheda: 'Radio', dati: { titolo: b.titolo.trim() || 'Un messaggio', file: up.file, durata: mmss(b.durata) } });
     if (!r.ok) throw new Error(r.errore || 'aggiungi');
-    memAudio[r.id] = { blob: b.blob };
+    memAudio[r.id] = { blob: audio };
     await carica();
     stato.bozza = null; stato.salvo = false;
     location.hash = '#radio'; disegna(); avviso('Messaggio pubblicato in radio');
@@ -1225,6 +1305,7 @@ function aggiornaStatoNotifiche() {
   if (location.hash === '#spazio') disegna();
 }
 function avviaNotifiche() {
+  if (PROVA) { stato.notif.supportato = false; return; }
   if (osAvviato || !stato.token || !stato.io) return;
   osAvviato = true;
   window.OneSignalDeferred = window.OneSignalDeferred || [];
@@ -1254,7 +1335,8 @@ function preferenze() {
 }
 function sezioneNotifiche() {
   let stato1;
-  if (suIPhoneNelBrowser()) stato1 = '<p class="vuoto">Su iPhone le notifiche arrivano solo se apri l’app dall’icona sulla schermata Home.</p>';
+  if (PROVA) stato1 = '<p class="vuoto">Nella versione di prova le notifiche sono spente.</p>';
+  else if (suIPhoneNelBrowser()) stato1 = '<p class="vuoto">Su iPhone le notifiche arrivano solo se apri l’app dall’icona sulla schermata Home.</p>';
   else if (stato.notif.supportato === false) stato1 = '<p class="vuoto">Questo telefono o browser non può ricevere notifiche dall’app.</p>';
   else if (stato.notif.attive) stato1 = '<div class="nota">' + ic('bell', 24) + '<span>Notifiche attive su questo telefono.</span></div>';
   else stato1 = '<button class="cta" data-azione="attiva-notifiche">Attiva le notifiche</button>' +
@@ -1414,7 +1496,7 @@ document.addEventListener('click', function (e) {
   else if (d.azione === 'salva-modmsg') { if (!stato.salvo) salvaCome('Radio', { titolo: stato.bozza.titolo.trim() || 'Un messaggio' }, '#radio', ''); }
   else if (d.azione === 'salva-foto') { if (!stato.salvo) salvaFoto(); }
   else if (d.azione === 'registra') { sblocca(); iniziaRegistrazione(); }
-  else if (d.azione === 'ferma-reg') { if (registratore) registratore.stop(); }
+  else if (d.azione === 'ferma-reg') { if (grezzo) grezzo.ferma(); else if (registratore) registratore.stop(); }
   else if (d.azione === 'riascolta') { sblocca(); suona('bozza', stato.bozza.blob); }
   else if (d.azione === 'ricomincia') { fermaAudio(); stato.bozza.fase = 'pronto'; stato.bozza.blob = null; disegna(); }
   else if (d.azione === 'salva-messaggio') { if (!stato.salvo) salvaMessaggio(); }

@@ -3,7 +3,9 @@ importScripts('https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js');
 
 // Tiene una copia dell'app sul telefono, così si apre anche con poca rete.
 // Prende sempre prima la versione più nuova da internet.
-const VERSIONE = 'casa-4';
+// Ogni copia dell'app (vera o di prova) ha la sua scorta, col nome della sua cartella.
+const PERCORSO = new URL(self.registration.scope).pathname;
+const VERSIONE = 'casa-5' + PERCORSO;
 const FILE = ['./', 'index.html', 'stile.css', 'app.js', 'app-en.js', 'app-fr.js', 'config.js', 'manifest.json', 'icone/icona-192.png'];
 
 self.addEventListener('install', function (e) {
@@ -13,7 +15,7 @@ self.addEventListener('install', function (e) {
 
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (chiavi) {
-    return Promise.all(chiavi.filter(function (k) { return k !== VERSIONE; }).map(function (k) { return caches.delete(k); }));
+    return Promise.all(chiavi.filter(function (k) { return k !== VERSIONE && (k.slice(-PERCORSO.length) === PERCORSO || k.indexOf('/') < 0); }).map(function (k) { return caches.delete(k); }));
   }));
   self.clients.claim();
 });

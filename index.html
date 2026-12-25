@@ -28,7 +28,9 @@
 <script>
 (function () {
   var l = 'it';
-  try { l = JSON.parse(localStorage.getItem('casa_lingua')) || 'it'; } catch (e) {}
+  var prova = !!(window.CASA && window.CASA.prova);
+  try { l = JSON.parse(localStorage.getItem((prova ? 'casaprova_' : 'casa_') + 'lingua')) || 'it'; } catch (e) {}
+  if (prova) { document.title = 'Casa Prova'; var m = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if (m) m.content = 'Casa Prova'; }
   var s = document.createElement('script');
   s.src = (l === 'en' || l === 'fr') ? 'app-' + l + '.js' : 'app.js';
   document.body.appendChild(s);

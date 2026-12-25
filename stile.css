@@ -257,6 +257,12 @@ a.secondario { display: flex; align-items: center; justify-content: center; text
 body.prova::after { content: 'PROVA'; position: fixed; top: env(safe-area-inset-top, 0); left: 50%; transform: translateX(-50%); z-index: 9999;
   padding: 2px 12px; border-radius: 0 0 6px 6px; background: #F5C542; color: #222; font: 600 11px var(--sans); letter-spacing: .12em; pointer-events: none; }
 
+/* tipi di evento su due righe */
+.seg.tipi { display: grid; grid-template-columns: 1fr 1fr; }
+.seg.tipi button { border-left: 0; padding: 6px; line-height: 1.2; }
+.seg.tipi button:nth-child(even) { border-left: 1px solid var(--grafite); }
+.seg.tipi button:nth-child(n+3) { border-top: 1px solid var(--grafite); }
+
 /* traduzioni e lingue */
 .traduci { align-self: flex-start; min-height: 44px; padding: 0; border: 0; background: none; color: var(--blu);
   font: 400 14px var(--sans); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }

@@ -196,7 +196,9 @@ const TIPI = {
 };
 function novita(d) {
   const tutte = [];
-  Object.keys(TIPI).forEach(function (k) { (d[k] || []).forEach(function (x) { tutte.push({ k: k, x: x }); }); });
+  Object.keys(TIPI).forEach(function (k) {
+    (d[k] || []).forEach(function (x) { if (!(k === 'agenda' && x.tipo === 'ricorrenza')) tutte.push({ k: k, x: x }); });
+  });
   tutte.sort(function (a, b) { return String(b.x.creato).localeCompare(String(a.x.creato)); });
   // Tante foto caricate insieme dalla stessa persona = una riga sola.
   const unite = [];
@@ -233,8 +235,11 @@ function eventiOggi(d) {
       v.push({ i: 'gift', t: 'Compleanno di ' + p.nome, s: c.a ? 'compie ' + (adesso.getFullYear() - c.a) + ' anni' : 'fate gli auguri!' });
     }
   });
+  ricorrenzeNel(adesso.getFullYear()).forEach(function (e) {
+    if (e.da === oggi) v.push({ i: 'gift', t: e.titolo, s: e.sotto || 'fate gli auguri!' });
+  });
   (d.agenda || []).forEach(function (e) {
-    if (e.tipo === 'viaggio') return;
+    if (e.tipo === 'viaggio' || e.tipo === 'ricorrenza') return;
     const dal = data10(e.dal), al = data10(e.al) || dal;
     if (dal && dal <= oggi && oggi <= al) v.push({ i: 'cal', t: e.titolo, s: [TIPO_EV[e.tipo] ? TIPO_EV[e.tipo].toLowerCase() : '', e.dove].filter(Boolean).join(', ') });
   });
@@ -396,7 +401,7 @@ function nonTuo(titolo, indietro) {
 }
 
 /* ---------- agenda ---------- */
-const TIPO_EV = { viaggio: 'Viaggio', appuntamento: 'Appuntamento', altro: 'Altro' };
+const TIPO_EV = { viaggio: 'Viaggio', appuntamento: 'Appuntamento', altro: 'Altro', ricorrenza: 'Compleanno o anniversario' };
 function eventiAgenda() {
   return ((stato.dati && stato.dati.agenda) || []).map(function (e) {
     const dal = data10(e.dal);
@@ -408,7 +413,16 @@ function eventiAgenda() {
     const tipo = TIPO_EV[e.tipo] ? e.tipo : 'altro';
     return { id: e.id, autore: e.autore, tipo: tipo, da: dal, a: al < dal ? dal : al, ora: ora, dove: e.dove || '', chi: chi,
       titolo: e.titolo || (tipo === 'viaggio' ? 'Viaggio a ' + e.dove : 'Evento') };
-  }).filter(Boolean);
+  }).filter(function (e) { return e && e.tipo !== 'ricorrenza'; });
+}
+// Compleanni e anniversari aggiunti in agenda: tornano ogni anno nello stesso giorno.
+function ricorrenzeNel(anno) {
+  return ((stato.dati && stato.dati.agenda) || []).filter(function (e) { return e.tipo === 'ricorrenza' && data10(e.dal); }).map(function (e) {
+    const d = data10(e.dal), inizio = +d.slice(0, 4), g = anno + d.slice(4), n = anno - inizio;
+    const chi = String(e.chi || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean).map(nomeDi).join(', ');
+    return { id: e.id, autore: e.autore, tipo: 'ricorrenza', da: g, a: g, titolo: e.titolo || 'Evento',
+      sotto: [chi, n > 0 ? (n === 1 ? '1 anno' : n + ' anni ') : ''].filter(Boolean).join(' · ') };
+  });
 }
 function compleanniNel(anno) {
   return persone().map(function (p) {
@@ -416,7 +430,7 @@ function compleanniNel(anno) {
     if (!c) return null;
     const g = anno + '-' + pad(c.m) + '-' + pad(c.g);
     return { tipo: 'compleanno', da: g, a: g, titolo: 'Compleanno di ' + p.nome, sotto: c.a ? 'compie ' + (anno - c.a) + ' anni' : '' };
-  }).filter(Boolean);
+  }).filter(Boolean).concat(ricorrenzeNel(anno));
 }
 function breveData(iso) { const d = daIso(iso); return d.getDate() + ' ' + MESI_BREVI[d.getMonth()]; }
 function periodo(e) {
@@ -426,13 +440,13 @@ function periodo(e) {
     ? 'dal ' + d1.getDate() + ' al ' + d2.getDate() + ' ' + MESI[d2.getMonth()]
     : 'dal ' + breveData(e.da) + ' al ' + breveData(e.a);
 }
-function segno(tipo) { return '<i class="' + (tipo === 'viaggio' ? 'via' : tipo === 'compleanno' ? 'com' : 'app') + '"></i>'; }
+function segno(tipo) { return '<i class="' + (tipo === 'viaggio' ? 'via' : (tipo === 'compleanno' || tipo === 'ricorrenza') ? 'com' : 'app') + '"></i>'; }
 function rigaEvento(e, giorno) {
   const quale = giorno || (e.da < isoGiorno() ? isoGiorno() : e.da);
   const d = daIso(quale);
   let sotto = e.sotto || '';
   if (e.tipo === 'viaggio') sotto = [e.chi.map(nomeDi).join(', '), periodo(e)].filter(Boolean).join(', ');
-  else if (e.tipo !== 'compleanno') sotto = [e.ora ? 'ore ' + e.ora : '', e.dove, periodo(e)].filter(Boolean).join(', ');
+  else if (e.tipo !== 'compleanno' && e.tipo !== 'ricorrenza') sotto = [e.ora ? 'ore ' + e.ora : '', e.dove, periodo(e)].filter(Boolean).join(', ');
   return '<div class="ev"><span class="gn">' + d.getDate() + '<small>' + MESI_BREVI[d.getMonth()] + '</small></span>' +
     '<span class="t"><strong>' + esc(e.titolo) + '</strong><em>' + esc(sotto || TIPO_EV[e.tipo] || 'Compleanno') + '</em></span>' +
     '<span class="segni" style="width:18px;justify-content:center">' + segno(e.tipo) + '</span>' +
@@ -471,7 +485,7 @@ function paginaAgenda() {
     const limite = isoGiorno(new Date(adesso.getFullYear(), adesso.getMonth(), adesso.getDate() + 90));
     const prossimi = ev.filter(function (e) { return e.a >= oggi; })
       .concat(compleanniNel(adesso.getFullYear()), compleanniNel(adesso.getFullYear() + 1))
-      .filter(function (e) { return e.a >= oggi && (e.tipo !== 'compleanno' || e.da <= limite); })
+      .filter(function (e) { return e.a >= oggi && ((e.tipo !== 'compleanno' && e.tipo !== 'ricorrenza') || e.da <= limite); })
       .sort(function (x, y) { return (x.da < oggi ? oggi : x.da).localeCompare(y.da < oggi ? oggi : y.da); })
       .slice(0, 6);
     lista = '<section><h2 class="etichetta">Prossimi eventi</h2>' +
@@ -494,7 +508,7 @@ function paginaAggiungi() {
   }
   return testa(false) + '<main class="blu"><h1>cosa aggiungi?</h1><div class="carte">' +
     carta('book', 'Articolo', 'per la rivista del mese', '#nuovo-articolo') + carta('photo', 'Foto', 'per l’album', '#nuove-foto') +
-    carta('mic', 'Messaggio', 'per la radio', '#nuovo-messaggio') + carta('cal', 'Evento', 'viaggi, appuntamenti', '#nuovo-evento') +
+    carta('mic', 'Messaggio', 'per la radio', '#nuovo-messaggio') + carta('cal', 'Evento', 'viaggi, appuntamenti, compleanni', '#nuovo-evento') +
     carta('star', 'Consiglio', 'da leggere, da vedere', '#nuovo-consiglio') + carta('pot', 'Ricetta', 'di famiglia', '#nuova-ricetta') +
     '</div></main>' + menu('', false, true);
 }
@@ -529,16 +543,17 @@ function paginaNuovoEvento() {
     const on = b.chi.indexOf(String(p.id)) >= 0;
     return '<button data-chi="' + esc(p.id) + '" aria-pressed="' + on + '">' + avatar(p, 42) + '<span>' + esc(String(p.nome).split(' ').pop()) + '</span></button>';
   }).join('');
-  const viaggio = b.tipo === 'viaggio';
-  const date = b.tipo === 'appuntamento'
+  const viaggio = b.tipo === 'viaggio', ric = b.tipo === 'ricorrenza';
+  const date = ric ? campo('dal', 'Giorno', 'date', b.dal) : b.tipo === 'appuntamento'
     ? '<div class="due">' + campo('dal', 'Giorno', 'date', b.dal) + campo('ora', 'Ora (se c’è)', 'time', b.ora) + '</div>'
     : '<div class="due">' + campo('dal', viaggio ? 'Partenza' : 'Dal', 'date', b.dal) + campo('al', viaggio ? 'Ritorno' : 'Al (se dura più giorni)', 'date', b.al) + '</div>';
   return testa(false) + banda(b._id ? 'modifica evento' : 'nuovo evento', '', b._id ? '#agenda' : '#aggiungi') + '<main>' +
-    '<div class="seg" role="group" aria-label="Tipo di evento">' + seg + '</div>' +
+    '<div class="seg tipi" role="group" aria-label="Tipo di evento">' + seg + '</div>' +
     (viaggio ? campo('dove', 'Dove si va', 'text', b.dove, 'Una città, per esempio Napoli') : '') +
-    campo('titolo', viaggio ? 'Titolo (se vuoi)' : 'Titolo', 'text', b.titolo, viaggio ? 'Per esempio: Natale a casa' : 'Per esempio: videochiamata di famiglia') +
-    (viaggio ? '' : campo('dove', 'Dove (se serve)', 'text', b.dove, '')) + date +
-    '<div class="campo"><span class="dida">' + (viaggio ? 'Chi parte' : 'Chi c’è (se vuoi)') + '</span><div class="scelte">' + scelte + '</div></div>' +
+    campo('titolo', viaggio ? 'Titolo (se vuoi)' : 'Titolo', 'text', b.titolo, viaggio ? 'Per esempio: Natale a casa' : ric ? 'Per esempio: anniversario di nozze' : 'Per esempio: videochiamata di famiglia') +
+    (viaggio || ric ? '' : campo('dove', 'Dove (se serve)', 'text', b.dove, '')) + date +
+    (ric ? '<div class="nota">' + ic('gift', 24) + '<span>Torna ogni anno nello stesso giorno. Con l’anno giusto contiamo anche gli anni.</span></div>' : '') +
+    '<div class="campo"><span class="dida">' + (viaggio ? 'Chi parte' : ric ? 'Chi festeggia (se vuoi)' : 'Chi c’è (se vuoi)') + '</span><div class="scelte">' + scelte + '</div></div>' +
     (viaggio ? '<div class="nota">' + ic('pin', 24) + '<span>Durante il viaggio la mappa mostra chi parte nella città del viaggio.</span></div>' : '') +
     (stato.erroreForm ? '<p class="errore" role="alert">' + esc(stato.erroreForm) + '</p>' : '') +
     '<button class="cta" data-azione="salva-evento"' + (stato.salvo ? ' disabled>Salvo…' : '>' + (b._id ? 'Salva le modifiche' : 'Aggiungi all’agenda')) + '</button>' +
@@ -551,14 +566,14 @@ async function salvaEvento() {
   if (viaggio && !dove) errore = 'Scrivi dove si va.';
   else if (!viaggio && !titolo) errore = 'Scrivi un titolo.';
   else if (!b.dal) errore = 'Scegli il giorno.';
-  else if (b.tipo !== 'appuntamento' && b.al && b.al < b.dal) errore = 'La data di fine è prima di quella di inizio.';
+  else if (b.tipo !== 'appuntamento' && b.tipo !== 'ricorrenza' && b.al && b.al < b.dal) errore = 'La data di fine è prima di quella di inizio.';
   else if (viaggio && !b.chi.length) errore = 'Scegli chi parte.';
   stato.erroreForm = errore;
   if (errore) { disegna(); return; }
   const dati = {
     tipo: b.tipo, titolo: titolo || 'Viaggio a ' + dove, dove: dove,
     dal: b.tipo === 'appuntamento' && b.ora ? b.dal + 'T' + b.ora : b.dal,
-    al: b.tipo === 'appuntamento' ? '' : b.al, chi: b.chi.join(',')
+    al: b.tipo === 'appuntamento' || b.tipo === 'ricorrenza' ? '' : b.al, chi: b.chi.join(',')
   };
   stato.salvo = true; disegna();
   try {

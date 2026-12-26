@@ -79,7 +79,7 @@ function avatar(p, s, viaggia) {
 function avviso(testo) {
   const a = document.getElementById('avviso');
   a.textContent = testo; a.classList.add('si');
-  clearTimeout(avviso.t); avviso.t = setTimeout(function () { a.classList.remove('si'); }, 3500);
+  clearTimeout(avviso.t); avviso.t = setTimeout(function () { a.classList.remove('si'); }, testo.indexOf('[') >= 0 ? 12000 : 3500);
 }
 
 /* ---------- parlare con il portiere ---------- */
@@ -918,7 +918,7 @@ async function suona(id, blobLocale) {
     }
   } catch (e) {
     fermaAudio(); disegna();
-    if (e.message !== 'accesso') avviso('Non riesco ad ascoltare questo messaggio.');
+    if (e.message !== 'accesso') { console.error('ascolto', e); avviso('Non riesco ad ascoltare questo messaggio.' + ' [' + String((e && (e.name + ': ' + e.message)) || e).slice(0, 120) + ']'); }
   }
 }
 function tastoPlay(x, grande) {
